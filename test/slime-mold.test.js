@@ -155,12 +155,32 @@ test('toJSON / fromJSON restores an exact, continuing simulation', () => {
   assert.deepEqual(b.getFoods(), a.getFoods());
 });
 
+test('speed never changes the simulation: 1x, 25x and budgeted stepping give identical states', () => {
+  const make = (timeScale) => {
+    const s = new SlimeMold({ width: 400, height: 300, seed: 21, timeScale });
+    s.spawn(140, 150, { radius: 30 }); s.addFood(300, 110, { radius: 12 }); s.addRepellent(260, 230, { radius: 30 });
+    return s;
+  };
+  const slow = make(1), fast = make(25), chunky = make(7);
+  while (slow.stepCount < 900) slow.step(1 / 60);              // real time, 60 fps
+  while (fast.stepCount < 900) fast.step(1 / 60);              // 25x, ~12 sub-steps per frame
+  while (chunky.stepCount < 900) chunky.step(0.013 + 0.02 * ((chunky.stepCount * 7919) % 13) / 13, 0.5); // ragged frames + tiny budget
+  // bring all three to the same sub-step count, then compare
+  const target = Math.max(slow.stepCount, fast.stepCount, chunky.stepCount);
+  for (const s of [slow, fast, chunky]) while (s.stepCount < target) s._substep();
+  assert.equal(fast.stepCount, slow.stepCount);
+  assert.deepEqual(Array.from(fast.V), Array.from(slow.V));
+  assert.deepEqual(Array.from(chunky.V), Array.from(slow.V));
+  assert.deepEqual(Array.from(chunky.zx), Array.from(slow.zx));
+});
+
 test('step() is frame-rate independent and clamps long frames', () => {
   const sim = new SlimeMold({ width: 320, height: 240 });
   sim.spawn(160, 120, { radius: 30 });
   let n = 0;
   for (let k = 0; k < 120; k++) n += sim.step(1 / 120); // 1 s at 120 fps
-  assert.ok(Math.abs(n - 60) <= 1, `expected ~60 sub-steps, got ${n}`);
+  const perSecond = Math.round(1 / sim.params.dt);
+  assert.ok(Math.abs(n - perSecond) <= 1, `expected ~${perSecond} sub-steps, got ${n}`);
   assert.equal(sim.step(5), sim.params.maxSubsteps, 'a 5 s hitch must be clamped');
   sim.params.timeScale = 2;
   const t0 = sim.time; sim.step(0.5);

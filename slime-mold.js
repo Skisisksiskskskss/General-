@@ -73,7 +73,8 @@
  *                                 Severed parts become separate bodies (they may re-fuse later).
  *   cutLine(x0, y0, x1, y1, width)  same along a segment.
  *  Food (oat flakes). Food emits a diffusing attractant the slime can smell from far away.
- *   addFood(x, y, {radius, amount}) -> id   amount = richness per cell (1 = normal)
+ *   addFood(x, y, {radius, amount, roughness}) -> id   amount = richness per cell (1 = normal);
+ *                                 roughness (0..0.5, default 0.22) makes the flake outline ragged
  *   removeFood(id)
  *   getFood(id) / getFoods()     {id, x, y, radius, initial, remaining, fraction, reached}
  *  Obstacles & stimuli
@@ -85,15 +86,19 @@
  *   poke(x, y, {radius, strength=1.5})         transient repellent (decays at params.pokeDecay /s)
  *   clearRepellents()
  *  Simulation
- *   step(dt)                     advance dt seconds (x params.timeScale); returns sub-steps run.
- *                                 Long frames are clamped to params.maxSubsteps sub-steps.
+ *   step(dt, budgetMs?)          advance dt seconds (x params.timeScale); returns sub-steps run.
+ *                                 The sim always advances in fixed 1/30 s sub-steps, so the speed
+ *                                 (timeScale) never changes behaviour, only how many sub-steps run.
+ *                                 Work per call is capped by params.maxSubsteps and, if given, by a
+ *                                 wall-clock budget in ms; time that doesn't fit is dropped.
  *  Queries
  *   thicknessAt(x, y)            protoplasm thickness (0 = none; ~0.3 thin sheet; 1-3 veins/front)
  *   isOccupied(x, y)             true if the cell under (x,y) is part of the organism
  *   slimeAt(x, y)                slime-trail density 0..1 (where it has been)
  *   flowAt(x, y)                 {x, y} streaming velocity of protoplasm, world units / s
  *   pulseAt(x, y)                contraction state -1 (relaxed) .. 1 (contracted), 0 if empty
- *   getBodies()                  [{x, y, mass, cells, area, heading:{x,y}, feeding 0..1}] per body
+ *   getBodies()                  [{x, y, mass, cells, area, heading:{x,y}, feeding 0..1, mode 0..1,
+ *                                 state: 'crescent' | 'lightning' | 'stationary'}] per body
  *   getStats()                   {time, mass, cells, area, bodies, eaten, foods}
  *   totalMass()                  total protoplasm volume
  *   rand()                       the simulation's seeded RNG in [0,1) (use it to stay deterministic)
@@ -184,16 +189,24 @@
     width: 800, height: 600,  // world size in world units
     cellSize: 4,              // world units per grid cell (visual scale of the organism)
     seed: 1,                  // RNG seed (deterministic given identical calls)
-    dt: 1 / 60,               // internal fixed sub-step, s
-    maxSubsteps: 4,           // max sub-steps per step() call (prevents spiral of death)
-    timeScale: 1,             // multiplies the dt given to step()
+    dt: 1 / 30,               // internal fixed sub-step, s (the same at every speed: speed never
+                              // changes behaviour, it only changes how many sub-steps run per frame)
+    maxSubsteps: 30,          // max sub-steps per step() call; extra time is dropped (no spiral of death)
+    timeScale: 1,             // multiplies the dt given to step() (1 = real time, 25 = 25x)
 
     // rhythm (contraction / shuttle streaming)
     period: 2.4,              // s, base contraction period (real Physarum: 60-120 s)
     oscAmplitude: 0.3,        // relative capacity change during a contraction
     oscRelax: 1.2,            // 1/s, attraction to the limit cycle
-    oscCoupling: 4.0,         // cells^2/s, coupling between neighbouring oscillators (< 5 at dt=1/60)
-    freqFront: 0.25,          // relative frequency boost in the fresh fan (pacemaker)
+    oscCoupling: 1.5,         // cells^2/s, local diffusive coupling between oscillators (< 2.5 at dt=1/30)
+    freqFront: 0.0,           // extra relative frequency in the fan (the pacemaker wave already leads there)
+    // pacemaker wave: contraction signals start at the fan edge and at food and travel back through
+    // the network, so each body pulses as one peristaltic wave with wavelength ~ its own size
+    waveCoupling: 1.5,        // 1/s, pull of each oscillator toward the body's travelling wave
+    waveLength: 1.2,          // wavelength in units of the body's front-to-rear network distance
+    waveMinLength: 25,        // cells, shortest wavelength (small bodies pulse nearly in unison)
+    periodSizeLog: 0.15,      // period grows logarithmically with body size (as in real plasmodia)
+    periodRefCells: 800,      // body size (cells) that pulses with exactly 'period'
     freqAttract: 0.3,         // relative frequency boost near food
     freqRepel: 0.3,           // relative frequency drop on repellent
     freqNoise: 0.03,          // quenched frequency heterogeneity
@@ -201,6 +214,9 @@
 
     // hydraulics
     conductance: 500,         // base hydraulic conductance (higher = more coordinated sloshing)
+    streamFraction: 0.4,      // fraction of a vein's volume that streams (endoplasm); sets flowAt speed
+    conductanceCap: 1500,     // 1/s: max edge conductance relative to the smaller cell capacity
+                              // (bounds the stiffness of the implicit solve; independent of dt)
     cgTol: 5e-4, cgMaxIter: 14,
 
     // sheet / frontal fan
@@ -217,9 +233,19 @@
     polarity: 0.85,           // 0..1, how much the fan bonus favours the heading direction
     rearContraction: 0.6,     // 0..1, how much stiffer the trailing side is (drains the rear)
     polarityTime: 8.0,        // s, persistence of the heading
-    polarityNoise: 0.25,      // rad/sqrt(s), random turning while exploring
+    polarityNoise: 0.2,       // rad/sqrt(s), random turning while exploring
     polarityChemotaxis: 3.0,  // weight of the attractant gradient on the heading
-    feedingSpread: 0.75,      // 0..1: while a body is eating it relaxes its polarity and spreads
+    // migration states (Schick, Kramar & Alim 2024): 'crescent' = broad, slow, scanning front with a
+    // reticulated network; 'lightning' = narrow, fast, directed front with few thick tubes. A body
+    // drifts toward lightning on a strong food gradient and during spontaneous runs, else crescent.
+    lightningGradient: 0.03,  // sensed-attractant gradient (per cell) that triggers a directed run
+    lightningRunRate: 0.02,   // 1/s chance of a spontaneous run while exploring (run-and-tumble)
+    lightningRunTime: 20.0,   // s, typical length of a spontaneous run
+    lightningSpeed: 0.8,      // extra front speed in full lightning mode (0.8 = 1.8x)
+    lightningFocus: 0.12,     // extra polarity in full lightning mode (narrower fan)
+    modeTime: 6.0,            // s, how quickly a body changes mode
+    lightFragment: 0.6,       // repellent level above which a trapped body may tear apart
+    feedingSpread: 0.5,       // 0..1: while a body is eating it relaxes its polarity and spreads
                               // out toward other food (feeding = network mode, starving = migration)
     feedingCells: 40,         // cells in contact with food for a body to count as fully feeding
 
@@ -253,16 +279,26 @@
     frontDriveSat: 0.15,      // drive at which claiming reaches full speed
     slimeAvoid: 1.0,          // extra aversion to entering own slime trail
     loopChecksPerStep: 8, loopCheckBudget: 160,
+    bridgeHold: 30.0,         // s a thin, tube-less bridge must starve before it may snap (body splits)
+    minBodyCells: 12,         // fragments smaller than this with no food dry up and vanish
 
     // slime trail
     slimeDeposit: 0.1,        // 1/s, deposition under the body (saturates at 1)
     slimeDecay: 0.01,         // 1/s, decay everywhere (memory ~ 100 s)
 
     // food & attractant
-    eatRate: 0.03,            // 1/s per unit thickness
+    eatRate: 0.012,           // 1/s per unit thickness (a standard flake lasts a couple of minutes)
     foodYield: 1.0,           // protoplasm gained per unit food eaten
     foodHalf: 0.5,            // saturation of eating/swelling vs food density
     foodCapacity: 4.0,        // extra capacity on food (the body swells into a hub there)
+    feedingFanDamp: 0.6,      // 0..1: a feeding body's fans grow less (fed plasmodia are compact)
+    // food releases a wall-softening agent that the flow carries downstream (Kramar & Alim 2021):
+    // tubes it reaches dilate and contract harder, so thick veins grow from food into the network
+    agentRate: 1.5,           // 1/s, how fast protoplasm on food saturates with the agent
+    agentTime: 20.0,          // s, lifetime of the agent
+    agentSoft: 0.8,           // capacity gain at full concentration (softer walls hold more)
+    agentTube: 1.5,           // tube-growth gain at full concentration
+    agentPulse: 0.5,          // contraction-amplitude gain at full concentration
     attractRange: 40,         // cells, decay length of the diffusing attractant
     attractCoarse: 4,         // attractant grid is coarser by this factor
     attractThreshold: 0.1,    // sensed = ln(1 + A/threshold): smaller = smells from further
@@ -277,15 +313,20 @@
   const RENDER_DEFAULTS = {
     background: [22, 19, 15],      // RGB; set transparent: true to leave non-organism pixels clear
     transparent: false,
-    showSlime: true, slimeColor: [96, 82, 42], slimeAlpha: 0.38,
-    showFood: true, foodColor: [222, 199, 150],
+    showSlime: true, slimeColor: [118, 106, 74], slimeAlpha: 0.3,
+    showFood: true, foodColor: [226, 206, 160], foodShadow: [150, 128, 88],
     showWalls: true, wallColor: [66, 64, 60],
-    thinColor: [255, 236, 128],    // thin sheet
-    thickColor: [250, 176, 10],    // thick veins / front
+    thinColor: [255, 240, 140],    // thin, translucent sheet
+    thickColor: [252, 186, 14],    // thick veins / leading rim
     thicknessRef: 0.8,             // thickness at which colour is ~2/3 toward thickColor
     edgeLow: 0.06, edgeHigh: 0.22, // soft iso-edge of the body outline (thickness units)
+    edgeNoise: 0.35,               // irregularity of the margin (finger-like undulations)
     smooth: 1,                     // binomial pre-filter passes (anti-aliases 1-cell veins)
     pulseShading: 0.45,            // brightness modulation by the current swelling/contraction (0 = off)
+    lighting: 0.55,                // 0..1 wet, glossy height-field shading of veins and rim
+    specular: 0.45,                // highlight strength
+    lacework: 0.85,                // 0..1 perforation of the maturing sheet behind the front
+    laceScale: 3.2,                // cells between perforations
     bodyAlpha: 1.0,
   };
 
@@ -366,6 +407,166 @@
   const FW_DY = [0, 1, 1, 1];
   const FW_W = [1, 1, 0.5, 0.5];
 
+  // ------------------------------------------------------------------------------------------
+  // Procedural textures for rendering (tileable, generated once)
+  // ------------------------------------------------------------------------------------------
+  const TEX = 64;
+  const TEXTURES = (() => {
+    const st = { s: 0x5eed1e };
+    const r = () => rngNext(st);
+    // Worley F1 noise: distance to the nearest jittered feature point, ~0 at a feature, ~1 between
+    const cells = 8, sp = TEX / cells, fx = new Float32Array(cells * cells), fy = new Float32Array(cells * cells);
+    for (let k = 0; k < cells * cells; k++) { fx[k] = (0.05 + 0.9 * r()) * sp; fy[k] = (0.05 + 0.9 * r()) * sp; }
+    // Voronoi edge distance (F2 - F1): ~0 on the cell walls, large in cell interiors. Material is kept
+    // near the walls, so increasing perforation opens polygonal holes separated by a net of strands.
+    const worley = new Float32Array(TEX * TEX);
+    for (let y = 0; y < TEX; y++) for (let x = 0; x < TEX; x++) {
+      const cx = Math.floor(x / sp), cy = Math.floor(y / sp);
+      let f1 = 1e9, f2 = 1e9;
+      for (let dy = -2; dy <= 2; dy++) for (let dx = -2; dx <= 2; dx++) {
+        const gx = (cx + dx + cells) % cells, gy = (cy + dy + cells) % cells;
+        const px = (cx + dx) * sp + fx[gy * cells + gx], py = (cy + dy) * sp + fy[gy * cells + gx];
+        const dd = Math.hypot(px - x, py - y);
+        if (dd < f1) { f2 = f1; f1 = dd; } else if (dd < f2) f2 = dd;
+      }
+      worley[y * TEX + x] = Math.min(1, (f2 - f1) / (sp * 0.9));
+    }
+    // smooth value noise (two octaves) in [0,1]
+    const fine = new Float32Array(TEX * TEX), g = new Float32Array(16 * 16), g2 = new Float32Array(32 * 32);
+    for (let k = 0; k < g.length; k++) g[k] = r();
+    for (let k = 0; k < g2.length; k++) g2[k] = r();
+    const vn = (grid, n, x, y) => {
+      const s2 = TEX / n, X = x / s2, Y = y / s2, ix = Math.floor(X), iy = Math.floor(Y), tx = X - ix, ty = Y - iy;
+      const sx = tx * tx * (3 - 2 * tx), sy = ty * ty * (3 - 2 * ty);
+      const a = grid[(iy % n) * n + (ix % n)], b = grid[(iy % n) * n + ((ix + 1) % n)], c = grid[((iy + 1) % n) * n + (ix % n)], d = grid[((iy + 1) % n) * n + ((ix + 1) % n)];
+      return a + (b - a) * sx + (c - a) * sy + (a - b - c + d) * sx * sy;
+    };
+    for (let y = 0; y < TEX; y++) for (let x = 0; x < TEX; x++) fine[y * TEX + x] = 0.65 * vn(g, 16, x, y) + 0.35 * vn(g2, 32, x, y);
+    return { worley, fine };
+  })();
+
+  function texSample(tex, u, v) { // bilinear, wrapping, u/v in texels
+    const x = u - Math.floor(u / TEX) * TEX, y = v - Math.floor(v / TEX) * TEX;
+    const ix = x | 0, iy = y | 0, fx = x - ix, fy = y - iy, ix1 = (ix + 1) & (TEX - 1), iy1 = (iy + 1) & (TEX - 1);
+    const a = tex[iy * TEX + ix], b = tex[iy * TEX + ix1], c = tex[iy1 * TEX + ix], d = tex[iy1 * TEX + ix1];
+    return a + (b - a) * fx + (c - a) * fy + (a - b - c + d) * fx * fy;
+  }
+
+  // 256-entry thickness -> [r, g, b, alphaFactor] ramp
+  const _lutCache = { key: '', lut: null };
+  function colorLut(o) {
+    const key = o.thinColor.join() + '|' + o.thickColor.join() + '|' + o.thicknessRef;
+    if (_lutCache.key === key) return _lutCache.lut;
+    const lut = new Float32Array(256 * 4), vmax = 4 * o.thicknessRef;
+    for (let l = 0; l < 256; l++) {
+      const v = (l / 255) * vmax, t = 1 - Math.exp(-v / o.thicknessRef);
+      lut[l * 4] = o.thinColor[0] + (o.thickColor[0] - o.thinColor[0]) * t;
+      lut[l * 4 + 1] = o.thinColor[1] + (o.thickColor[1] - o.thinColor[1]) * t;
+      lut[l * 4 + 2] = o.thinColor[2] + (o.thickColor[2] - o.thinColor[2]) * t;
+      lut[l * 4 + 3] = 0.5 + 0.5 * t; // thin sheet is translucent
+    }
+    _lutCache.key = key; _lutCache.lut = lut;
+    return lut;
+  }
+
+  // The pixel shader. F holds grid-resolution fields prepared by SlimeMold#_renderPrep (or taken
+  // from a snapshot): W, H, V (smoothed thickness), gX/gY (its gradient), pulse, perf (perforation),
+  // food, S (slime), wall, mask (per-cell layer bits).
+  function renderFields(F, target, o) {
+    const tw = target.width, th = target.height, d = target.data;
+    const W = F.W, H = F.H, V = F.V, gX = F.gX, gY = F.gY, pulse = F.pulse, perf = F.perf, food = F.food, S = F.S, wall = F.wall, mask = F.mask;
+    const sx = W / tw, sy = H / th;
+    const bg = o.background, sl = o.slimeColor, fc = o.foodColor, fsh = o.foodShadow, wc = o.wallColor;
+    const e0 = o.edgeLow, e1 = o.edgeHigh, slA = o.showSlime ? o.slimeAlpha : 0, bodyA = o.bodyAlpha;
+    const transparent = o.transparent, ps = pulse ? o.pulseShading : 0, edgeN = o.edgeNoise;
+    const lut = colorLut(o), lutScale = 255 / (4 * o.thicknessRef);
+    const lit = o.lighting, spec = o.specular, lace = o.lacework, laceTex = TEX / (8 * o.laceScale), fineTex = TEX / 24;
+    const WOR = TEXTURES.worley, FINE = TEXTURES.fine;
+    // light from the upper left; flat surfaces keep their base colour
+    const Lx = -0.45, Ly = -0.6, Lz = 0.66, Ll = Math.hypot(Lx, Ly, Lz), lx = Lx / Ll, ly = Ly / Ll, lz = Lz / Ll;
+    let hx = lx, hy = ly, hz = lz + 1; const hl = Math.hypot(hx, hy, hz); hx /= hl; hy /= hl; hz /= hl;
+    const flatSpec = Math.pow(hz, 32), nScale = 1.3;
+    const bgA = transparent ? 0 : 255;
+    const d32 = d.byteOffset % 4 === 0 ? new Uint32Array(d.buffer, d.byteOffset, (tw * th) | 0) : null;
+    const bg32 = LITTLE_ENDIAN ? ((bgA << 24) | (bg[2] << 16) | (bg[1] << 8) | bg[0]) >>> 0 : ((bg[0] << 24) | (bg[1] << 16) | (bg[2] << 8) | bgA) >>> 0;
+    for (let py = 0; py < th; py++) {
+      let gy = (py + 0.5) * sy - 0.5, iy = Math.floor(gy), fy = gy - iy;
+      if (iy < 0) { iy = 0; fy = 0; } else if (iy > H - 2) { iy = H - 2; fy = 1; }
+      let k = py * tw * 4;
+      for (let px = 0; px < tw; px++, k += 4) {
+        let gx = (px + 0.5) * sx - 0.5, ix = Math.floor(gx), fx = gx - ix;
+        if (ix < 0) { ix = 0; fx = 0; } else if (ix > W - 2) { ix = W - 2; fx = 1; }
+        const i00 = iy * W + ix, i10 = i00 + 1, i01 = i00 + W, i11 = i01 + 1;
+        const m = mask[i00] | mask[i10] | mask[i01] | mask[i11];
+        if (m === 0) { if (d32) d32[k >> 2] = bg32; else { d[k] = bg[0]; d[k + 1] = bg[1]; d[k + 2] = bg[2]; d[k + 3] = bgA; } continue; }
+        const w00 = (1 - fx) * (1 - fy), w10 = fx * (1 - fy), w01 = (1 - fx) * fy, w11 = fx * fy;
+        let r = bg[0], g = bg[1], b = bg[2], alpha = transparent ? 0 : 1;
+        if (m & 1) {
+          const wl = wall[i00] * w00 + wall[i10] * w10 + wall[i01] * w01 + wall[i11] * w11;
+          if (wl > 0.5) { const t = Math.min(1, (wl - 0.5) * 4); r += (wc[0] - r) * t; g += (wc[1] - g) * t; b += (wc[2] - b) * t; if (t > alpha) alpha = t; }
+        }
+        if (m & 2) {
+          const s = S[i00] * w00 + S[i10] * w10 + S[i01] * w01 + S[i11] * w11;
+          if (s > 0.001) { const t = Math.min(1, s) * slA; r += (sl[0] - r) * t; g += (sl[1] - g) * t; b += (sl[2] - b) * t; alpha += (1 - alpha) * t; }
+        }
+        if (m & 4) { // oat flake: irregular outline, grainy surface, darker rim
+          const f = food[i00] * w00 + food[i10] * w10 + food[i01] * w01 + food[i11] * w11;
+          if (f > 0.05) {
+            const nz = texSample(FINE, gx * fineTex * 3, gy * fineTex * 3);
+            let t = (f - 0.1 - 0.12 * (nz - 0.5)) * 4; t = t <= 0 ? 0 : t >= 1 ? 1 : t * t * (3 - 2 * t);
+            if (t > 0) {
+              const rim = Math.max(0, 1 - (f - 0.1) * 2.2), grain = 0.86 + 0.28 * nz;
+              const cr = (fc[0] + (fsh[0] - fc[0]) * rim) * grain, cg = (fc[1] + (fsh[1] - fc[1]) * rim) * grain, cb = (fc[2] + (fsh[2] - fc[2]) * rim) * grain;
+              r += (cr - r) * t; g += (cg - g) * t; b += (cb - b) * t; alpha += (1 - alpha) * t;
+            }
+          }
+        }
+        if (m & 8) {
+          const v = V[i00] * w00 + V[i10] * w10 + V[i01] * w01 + V[i11] * w11;
+          // margin irregularity (fine undulations of the advancing edge)
+          const en = edgeN ? 1 + edgeN * (texSample(FINE, gx * fineTex * 2, gy * fineTex * 2) - 0.5) : 1;
+          const a0 = e0 * en, a1 = e1 * en;
+          if (v > a0) {
+            let a = (v - a0) / (a1 - a0); a = a >= 1 ? 1 : a * a * (3 - 2 * a);
+            // lacework: the maturing sheet behind the rim is perforated (holes fixed to the ground)
+            if (lace > 0) {
+              const pf = perf[i00] * w00 + perf[i10] * w10 + perf[i01] * w01 + perf[i11] * w11;
+              if (pf > 0.02) {
+                // wobble the lookup a little so strands are not perfectly straight
+                const wob = texSample(FINE, gx * fineTex * 4, gy * fineTex * 4) - 0.5;
+                const wv = texSample(WOR, gx * laceTex + 6 * wob, gy * laceTex - 6 * wob);
+                const open = 1 - pf * lace;                    // 1 = solid sheet, 0 = fully opened
+                let hole = (wv - (0.08 + 0.9 * open)) * 8;     // strands survive near the cell walls
+                hole = hole <= 0 ? 0 : hole >= 1 ? 1 : hole;
+                a *= 1 - 0.92 * hole;
+              }
+            }
+            let li = (v * lutScale) | 0; if (li > 255) li = 255;
+            const l4 = li * 4;
+            let cr = lut[l4], cg = lut[l4 + 1], cb = lut[l4 + 2];
+            let shade = 1, hi = 0;
+            if (lit > 0) {
+              const nxv = -nScale * (gX[i00] * w00 + gX[i10] * w10 + gX[i01] * w01 + gX[i11] * w11);
+              const nyv = -nScale * (gY[i00] * w00 + gY[i10] * w10 + gY[i01] * w01 + gY[i11] * w11);
+              const il = 1 / Math.sqrt(nxv * nxv + nyv * nyv + 1);
+              const ndl = (nxv * lx + nyv * ly + lz) * il, ndh = (nxv * hx + nyv * hy + hz) * il;
+              let dl = (ndl > 0 ? ndl : 0) / lz; if (dl < 0.6) dl = 0.6 + (dl - 0.6) * 0.4; // soft shadow side
+              shade = 1 + lit * (dl - 1);
+              if (ndh > 0) { let sp = ndh * ndh; sp *= sp; sp *= sp; sp *= sp; sp *= sp; hi = spec * (sp > flatSpec ? sp - flatSpec : 0); } // ndh^32
+            }
+            if (ps) shade *= 1 + ps * (pulse[i00] * w00 + pulse[i10] * w10 + pulse[i01] * w01 + pulse[i11] * w11);
+            cr = cr * shade + 255 * hi; cg = cg * shade + 255 * hi; cb = cb * shade + 240 * hi;
+            a *= bodyA * lut[l4 + 3];
+            r += (cr - r) * a; g += (cg - g) * a; b += (cb - b) * a; alpha += (1 - alpha) * a;
+          }
+        }
+        if (transparent && alpha < 1) { const ia = alpha > 1e-3 ? 1 / alpha : 0; r = (r - bg[0] * (1 - alpha)) * ia; g = (g - bg[1] * (1 - alpha)) * ia; b = (b - bg[2] * (1 - alpha)) * ia; }
+        d[k] = r; d[k + 1] = g; d[k + 2] = b; d[k + 3] = transparent ? alpha * 255 : 255;
+      }
+    }
+    return target;
+  }
+
   // ==========================================================================================
   class SlimeMold {
     constructor(options) {
@@ -392,7 +593,7 @@
       this.C = F32();                 // tube (vein) structure
       this.age = F32();               // s since the cell was claimed
       this.zx = F32(); this.zy = F32(); this.nzx = F32(); this.nzy = F32(); // oscillator
-      this.P = F32(); this.Ps = F32(); // pressure and its period average
+      this.P = F32(); this.Ps = F32(); this.Pprev = F32(); // pressure, its period average, previous step
       this.kappa = F32();             // capacity
       this.envF = F32(); this.staleS = F32(); this.staleT = F32(); // cached slowly varying factors
       this.jx = F32(); this.jy = F32(); // instantaneous flux vector
@@ -404,7 +605,16 @@
       this.Df = new Uint8Array(N);    // distance (cells) from a fresh edge, 255 = far
       this.Fb = F32();                // front strength (blurred fan mass)
       this.polX = F32(); this.polY = F32(); this.align = F32(); this.rear = F32().fill(1);
-      this.comp = new Int32Array(N);  // body id
+      this.comp = new Int32Array(N).fill(-1); // body id
+      this.wd = new Int32Array(N);    // network distance from the nearest pacemaker (fan edge / food)
+      this.wc = F32(); this.ws = F32(); // cos/sin of each cell's phase offset in its body's wave
+      this.omega = F32();             // intrinsic angular frequency of each cell's oscillator
+      this.thinT = F32();             // how long a cell has been thinner than minThickness, s
+      this.mode = F32();              // per-cell copy of its body's migration mode (0 crescent .. 1 lightning)
+      this.pace = F32().fill(1);      // front-speed multiplier from the body's mode
+      this.runF = F32();              // per-cell copy of its body's spontaneous-run flag
+      this.X = F32();                 // amount of food-released softening agent (carried by the flow)
+      this.waveQ = new Int32Array(N);
       // environment
       this.wall = new Uint8Array(N);
       this.S = F32();                 // slime trail
@@ -437,6 +647,10 @@
       this.coarseIdx = new Int32Array(N);
       for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) this.coarseIdx[y * W + x] = ((y / cf) | 0) * cw + ((x / cf) | 0);
 
+      // update intervals in sub-steps, derived from simulated time so they don't depend on dt
+      const iv = (sec) => Math.max(1, Math.round(sec / o.dt));
+      this._iv = { fan: iv(1 / 15), expand: iv(1 / 15), polarity: iv(0.1), adapt: iv(0.1), env: iv(1 / 15), food: iv(1 / 6),
+        transient: iv(2 / 15), slimeDecay: iv(4 / 15), attr: iv(1 / 15), attrUp: iv(2 / 15), touch: iv(0.5), loop: iv(1 / 3) };
       this.bodies = [];
       this.stats = { cgIters: 0, cgRes: 0, lost: 0, eaten: 0, born: 0, died: 0 };
       this._bfsTag = 0; this._fbRef = 0; this._fbRefInv = 0;
@@ -466,10 +680,11 @@
       for (const i of cells) {
         if (!this.occ[i]) {
           this.occ[i] = 1; this.age[i] = 0; this.Df[i] = 0; this.C[i] = 0;
+          this.comp[i] = -1; this.wc[i] = 0; this.ws[i] = 0; this.omega[i] = 0;
           const ph = ph0 + (this.rand() - 0.5) * 0.6; this.zx[i] = Math.cos(ph); this.zy[i] = Math.sin(ph);
           this.V[i] = 0;
         }
-        this.V[i] += v; this.Vs[i] = this.V[i]; this.P[i] = this.V[i]; this.Ps[i] = this.V[i];
+        this.V[i] += v; this.Vs[i] = this.V[i]; this.P[i] = this.V[i]; this.Pprev[i] = this.V[i]; this.Ps[i] = this.V[i];
       }
       this._rebuildActive();
       return mass;
@@ -511,15 +726,23 @@
       opts = opts || {};
       const radius = opts.radius != null ? opts.radius : 5 * this.cellSize;
       const rc = Math.max(0.75, radius / this.cellSize), amount = opts.amount != null ? opts.amount : 1;
-      const cells = this._diskCells(x, y, rc, true);
-      if (!cells.length) return -1;
+      // an oat flake is flat and ragged: the outline radius wanders with angle (seeded harmonics)
+      const ph = [this.rand() * 6.283, this.rand() * 6.283, this.rand() * 6.283, this.rand() * 6.283];
+      const rough = opts.roughness != null ? opts.roughness : 0.22;
+      const rOf = (a) => 1 + rough * (0.45 * Math.sin(2 * a + ph[0]) + 0.3 * Math.sin(3 * a + ph[1]) + 0.18 * Math.sin(5 * a + ph[2]) + 0.1 * Math.sin(7 * a + ph[3]));
+      const cells0 = this._diskCells(x, y, rc * (1 + rough), true);
       const gx = x / this.cellSize - 0.5, gy = y / this.cellSize - 0.5, W = this.W;
+      const cells = [];
       let total = 0;
-      for (const i of cells) {
-        const d2 = ((i % W) - gx) ** 2 + (((i / W) | 0) - gy) ** 2;
-        const a = amount * Math.max(0.4, 1 - 0.3 * d2 / (rc * rc));
+      for (const i of cells0) {
+        const dx = (i % W) - gx, dy = ((i / W) | 0) - gy, rr = rc * rOf(Math.atan2(dy, dx));
+        const d2 = (dx * dx + dy * dy) / (rr * rr);
+        if (d2 > 1 && cells0.length > 1) continue;
+        const a = amount * Math.max(0.4, 1 - 0.3 * d2);
         this.food[i] += a; this.Asrc[this.coarseIdx[i]] += a; this._foodTotal += a; total += a;
+        cells.push(i);
       }
+      if (!cells.length) return -1;
       const id = this._nextFoodId++;
       this._foods.set(id, { id, x, y, radius, cells: Int32Array.from(cells), initial: total, remaining: total, reached: false });
       this._attrDirty = 30;
@@ -588,12 +811,19 @@
     // ==========================================================================================
 
     /** Advance the simulation by dt seconds (scaled by params.timeScale). Returns sub-steps run. */
-    step(dt) {
+    step(dt, budgetMs) {
       const p = this.p;
       this._acc += Math.max(0, dt || 0) * p.timeScale;
       let n = 0;
-      while (this._acc >= p.dt && n < p.maxSubsteps) { this._substep(); this._acc -= p.dt; n++; }
-      if (n === p.maxSubsteps && this._acc > p.dt) this._acc = p.dt; // drop backlog instead of spiralling
+      // optional wall-clock budget (ms): run as many fixed sub-steps as fit, drop the rest. Speed
+      // never changes the simulation itself, only how much of it gets computed per call.
+      const budget = budgetMs > 0 ? budgetMs : 0, clock = budget && typeof performance !== 'undefined' ? performance : Date;
+      const t0 = budget ? clock.now() : 0;
+      while (this._acc >= p.dt && n < p.maxSubsteps) {
+        this._substep(); this._acc -= p.dt; n++;
+        if (budget && clock.now() - t0 > budget) break;
+      }
+      if (this._acc > p.dt) this._acc = p.dt; // drop backlog instead of spiralling
       this._dispatch();
       return n;
     }
@@ -620,7 +850,8 @@
       let jx = 0, jy = 0, v = 0;
       for (let k = 0; k < 4; k++) { const j = c[k]; if (this.occ[j]) { jx += w[k] * this.jx[j]; jy += w[k] * this.jy[j]; v += w[k] * this.V[j]; } }
       if (v < 0.05) return { x: 0, y: 0 };
-      return { x: (jx / v) * cs, y: (jy / v) * cs };
+      const k = cs / (v * this.p.streamFraction); // only the endoplasm core of a vein streams
+      return { x: jx * k, y: jy * k };
     }
 
     totalMass() { let m = 0; for (let k = 0; k < this.nActive; k++) m += this.V[this.active[k]]; return m; }
@@ -635,7 +866,7 @@
     /** One entry per connected body (updated every 6 sub-steps). */
     getBodies() {
       const cs = this.cellSize;
-      return this.bodies.map((b) => ({ x: (b.cx + 0.5) * cs, y: (b.cy + 0.5) * cs, mass: b.mass, cells: b.cells, area: b.cells * cs * cs, heading: { x: b.hx, y: b.hy }, feeding: b.feeding }));
+      return this.bodies.map((b) => ({ x: (b.cx + 0.5) * cs, y: (b.cy + 0.5) * cs, mass: b.mass, cells: b.cells, area: b.cells * cs * cs, heading: { x: b.hx, y: b.hy }, feeding: b.feeding, mode: b.mode, state: b.feeding > 0.3 ? 'stationary' : b.mode > 0.5 ? 'lightning' : 'crescent' }));
     }
 
     getBounds() {
@@ -695,86 +926,40 @@
      */
     renderToImageData(target, opts) {
       const o = Object.assign({}, RENDER_DEFAULTS, opts || {});
-      const tw = target.width, th = target.height, d = target.data;
-      const W = this.W, H = this.H, N = this.N, S = this.S, wall = this.wall;
-      const V = o.smooth ? this._blurred(this.V, o.smooth | 0, 'v') : this.V;
-      const food = o.showFood ? this._blurred(this.food, 1, 'f') : this.food;
-      const pulse = this._pulseField(o.pulseShading);
-      const sx = W / tw, sy = H / th;
-      const bg = o.background, sl = o.slimeColor, fc = o.foodColor, wc = o.wallColor;
-      const e0 = o.edgeLow, e1 = o.edgeHigh, slA = o.showSlime ? o.slimeAlpha : 0, bodyA = o.bodyAlpha;
-      const showFood = o.showFood, showWalls = o.showWalls, transparent = o.transparent, ps = o.pulseShading;
-      // per-cell layer mask: pixels whose 4 source cells are all empty are plain background
-      if (!this._rmask) this._rmask = new Uint8Array(N);
-      const mask = this._rmask;
-      for (let i = 0; i < N; i++) {
-        mask[i] = (showWalls && wall[i] ? 1 : 0) | (slA > 0 && S[i] > 0.01 ? 2 : 0) | (showFood && food[i] > 0.05 ? 4 : 0) | (V[i] > 0.5 * e0 ? 8 : 0);
-      }
-      // thickness -> colour lookup table (avoids exp per pixel)
-      const lut = this._colorLut(o), lutScale = 255 / (4 * o.thicknessRef);
-      const bgA = transparent ? 0 : 255;
-      const d32 = d.byteOffset % 4 === 0 ? new Uint32Array(d.buffer, d.byteOffset, (tw * th) | 0) : null;
-      const bg32 = LITTLE_ENDIAN ? ((bgA << 24) | (bg[2] << 16) | (bg[1] << 8) | bg[0]) >>> 0 : ((bg[0] << 24) | (bg[1] << 16) | (bg[2] << 8) | bgA) >>> 0;
-      for (let py = 0; py < th; py++) {
-        let gy = (py + 0.5) * sy - 0.5, iy = Math.floor(gy), fy = gy - iy;
-        if (iy < 0) { iy = 0; fy = 0; } else if (iy > H - 2) { iy = H - 2; fy = 1; }
-        let k = py * tw * 4;
-        for (let px = 0; px < tw; px++, k += 4) {
-          let gx = (px + 0.5) * sx - 0.5, ix = Math.floor(gx), fx = gx - ix;
-          if (ix < 0) { ix = 0; fx = 0; } else if (ix > W - 2) { ix = W - 2; fx = 1; }
-          const i00 = iy * W + ix, i10 = i00 + 1, i01 = i00 + W, i11 = i01 + 1;
-          const m = mask[i00] | mask[i10] | mask[i01] | mask[i11];
-          if (m === 0) { if (d32) d32[k >> 2] = bg32; else { d[k] = bg[0]; d[k + 1] = bg[1]; d[k + 2] = bg[2]; d[k + 3] = bgA; } continue; }
-          const w00 = (1 - fx) * (1 - fy), w10 = fx * (1 - fy), w01 = (1 - fx) * fy, w11 = fx * fy;
-          let r = bg[0], g = bg[1], b = bg[2], alpha = transparent ? 0 : 1;
-          if (m & 1) {
-            const wl = wall[i00] * w00 + wall[i10] * w10 + wall[i01] * w01 + wall[i11] * w11;
-            if (wl > 0.5) { const t = Math.min(1, (wl - 0.5) * 4); r += (wc[0] - r) * t; g += (wc[1] - g) * t; b += (wc[2] - b) * t; if (t > alpha) alpha = t; }
-          }
-          if (m & 2) {
-            const s = S[i00] * w00 + S[i10] * w10 + S[i01] * w01 + S[i11] * w11;
-            if (s > 0.001) { const t = Math.min(1, s) * slA; r += (sl[0] - r) * t; g += (sl[1] - g) * t; b += (sl[2] - b) * t; alpha += (1 - alpha) * t; }
-          }
-          if (m & 4) {
-            const f = food[i00] * w00 + food[i10] * w10 + food[i01] * w01 + food[i11] * w11;
-            if (f > 0.12) { let t = (f - 0.12) * 3; t = t >= 1 ? 1 : t * t * (3 - 2 * t); r += (fc[0] - r) * t; g += (fc[1] - g) * t; b += (fc[2] - b) * t; alpha += (1 - alpha) * t; }
-          }
-          if (m & 8) {
-            const v = V[i00] * w00 + V[i10] * w10 + V[i01] * w01 + V[i11] * w11;
-            if (v > e0) {
-              let a = (v - e0) / (e1 - e0); a = a >= 1 ? 1 : a * a * (3 - 2 * a);
-              let li = (v * lutScale) | 0; if (li > 255) li = 255;
-              const l4 = li * 4;
-              let cr = lut[l4], cg = lut[l4 + 1], cb = lut[l4 + 2];
-              if (pulse) {
-                const pm = 1 + ps * (pulse[i00] * w00 + pulse[i10] * w10 + pulse[i01] * w01 + pulse[i11] * w11);
-                cr *= pm; cg *= pm; cb *= pm;
-              }
-              a *= bodyA * lut[l4 + 3];
-              r += (cr - r) * a; g += (cg - g) * a; b += (cb - b) * a; alpha += (1 - alpha) * a;
-            }
-          }
-          if (transparent && alpha < 1) { const ia = alpha > 1e-3 ? 1 / alpha : 0; r = (r - bg[0] * (1 - alpha)) * ia; g = (g - bg[1] * (1 - alpha)) * ia; b = (b - bg[2] * (1 - alpha)) * ia; }
-          d[k] = r; d[k + 1] = g; d[k + 2] = b; d[k + 3] = transparent ? alpha * 255 : 255;
-        }
-      }
-      return target;
+      return renderFields(this._renderPrep(o), target, o);
     }
 
-    // 256-entry thickness -> [r, g, b, alphaFactor] ramp, cached per style
-    _colorLut(o) {
-      const key = o.thinColor.join() + '|' + o.thickColor.join() + '|' + o.thicknessRef;
-      if (this._lutKey === key) return this._lut;
-      const lut = new Float32Array(256 * 4), vmax = 4 * o.thicknessRef;
-      for (let l = 0; l < 256; l++) {
-        const v = (l / 255) * vmax, t = 1 - Math.exp(-v / o.thicknessRef);
-        lut[l * 4] = o.thinColor[0] + (o.thickColor[0] - o.thinColor[0]) * t;
-        lut[l * 4 + 1] = o.thinColor[1] + (o.thickColor[1] - o.thinColor[1]) * t;
-        lut[l * 4 + 2] = o.thinColor[2] + (o.thickColor[2] - o.thinColor[2]) * t;
-        lut[l * 4 + 3] = 0.55 + 0.45 * t;
+    // Grid-resolution inputs of the pixel shader (also what a worker snapshot carries).
+    _renderPrep(o) {
+      const W = this.W, H = this.H, N = this.N;
+      const V = o.smooth ? this._blurred(this.V, o.smooth | 0, 'v') : this.V;
+      const food = o.showFood ? this._blurred(this.food, 1, 'f') : this.food;
+      const R = this._rb || (this._rb = { gX: new Float32Array(N), gY: new Float32Array(N), perf: new Float32Array(N), mask: new Uint8Array(N) });
+      const gX = R.gX, gY = R.gY, perf = R.perf, mask = R.mask, S = this.S, wall = this.wall;
+      const slA = o.showSlime ? o.slimeAlpha : 0, e0 = o.edgeLow * (1 - 0.5 * (o.edgeNoise || 0));
+      for (let i = 0; i < N; i++) {
+        mask[i] = (o.showWalls && wall[i] ? 1 : 0) | (slA > 0 && S[i] > 0.01 ? 2 : 0) | (o.showFood && food[i] > 0.04 ? 4 : 0) | (V[i] > 0.5 * e0 ? 8 : 0);
       }
-      this._lut = lut; this._lutKey = key;
-      return lut;
+      // height-field gradient and sheet perforation, only around the organism
+      const bb = this._bbox(3);
+      gX.fill(0); gY.fill(0); perf.fill(0);
+      if (bb) {
+        const C = this.C, Df = this.Df, occ = this.occ, fanD = this.p.fanDepth, Vr = this.V;
+        for (let y = Math.max(1, bb.y0); y <= Math.min(H - 2, bb.y1); y++) {
+          const row = y * W;
+          for (let x = Math.max(1, bb.x0); x <= Math.min(W - 2, bb.x1); x++) {
+            const i = row + x;
+            gX[i] = 0.5 * (V[i + 1] - V[i - 1]); gY[i] = 0.5 * (V[i + W] - V[i - W]);
+            if (occ[i]) {
+              // sheet (not vein), away from the rim, not too thick -> perforated
+              const sheet = 1 - Math.min(1, C[i] / 0.6), dd = Df[i], depth = dd >= fanD ? 1 : dd / fanD;
+              const thin = Vr[i] < 0.5 ? 1 : Vr[i] > 1.6 ? 0 : (1.6 - Vr[i]) / 1.1;
+              perf[i] = sheet * Math.sqrt(depth) * thin;
+            }
+          }
+        }
+      }
+      return { W, H, cellSize: this.cellSize, V, gX, gY, perf, mask, food, S, wall, pulse: this._pulseField(o.pulseShading) };
     }
 
     // ==========================================================================================
@@ -939,27 +1124,27 @@
     // internals — simulation step
     // ==========================================================================================
     _substep() {
-      const dt = this.p.dt;
-      if (this._hasTransient && (this.stepCount & 7) === 0) this._decayTransient(8 * dt);
+      const dt = this.p.dt, sc = this.stepCount, iv = this._iv;
+      if (this._hasTransient && sc % iv.transient === 0) this._decayTransient(iv.transient * dt);
       this._updateAttractant();
       if (this.nActive) {
         this._updateOscillators(dt);
-        if ((this.stepCount & 1) === 0) { this._frontierDistance(); this._frontStrength(); }
-        if (this.stepCount % 6 === 0) this._updatePolarity(6 * dt);
+        if (sc % iv.fan === 0) { this._frontierDistance(); this._frontStrength(); }
+        if (sc % iv.polarity === 0) { this._updatePolarity(iv.polarity * dt); this._updateWave(); }
         this._computeCapacity();
         this._computeConductance(dt);
         this._solvePressure();
         this._applyFluxes(dt);
         this._feed(dt);
-        if ((this.stepCount & 1) === 1) this._adapt(2 * dt);
+        if (sc % iv.adapt === iv.adapt - 1) this._adapt(iv.adapt * dt);
         this._slime(dt);
         this._dissolve();
-        this._expand(dt);
-        this._rebuildActive();
-      } else if (this.stepCount % 6 === 0) {
+        if (sc % iv.expand === 0) this._expand(iv.expand * dt);
+        this._rebuildActive(true);
+      } else if (sc % iv.polarity === 0) {
         this._slime(dt); this.bodies = [];
       }
-      if (this.stepCount % 10 === 0) this._updateFoodItems();
+      if (sc % iv.food === 0) this._updateFoodItems();
       this.time += dt; this.stepCount++;
     }
 
@@ -974,16 +1159,32 @@
       this._hasTransient = any;
     }
 
-    _rebuildActive() {
-      const occ = this.occ, act = this.active; let n = 0;
-      for (let i = 0; i < this.N; i++) if (occ[i]) act[n++] = i;
+    // local = true during stepping: the body can only have grown by one cell since the last scan
+    _rebuildActive(local) {
+      const occ = this.occ, act = this.active, W = this.W, H = this.H;
+      const sb = local && this._bb ? this._bbox(2) : { x0: 0, y0: 0, x1: W - 1, y1: H - 1 };
+      let n = 0, y0 = H, y1 = -1, x0 = W, x1 = -1;
+      for (let y = sb.y0; y <= sb.y1; y++) {
+        const o = y * W; let any = false;
+        for (let x = sb.x0; x <= sb.x1; x++) if (occ[o + x]) { act[n++] = o + x; any = true; if (x < x0) x0 = x; if (x > x1) x1 = x; }
+        if (any) { if (y < y0) y0 = y; y1 = y; }
+      }
       this.nActive = n;
+      this._bb = n ? { x0, y0, x1, y1 } : null;
+    }
+
+    // bounding box of the organism grown by m cells, clamped to the grid
+    _bbox(m) {
+      const b = this._bb;
+      if (!b) return null;
+      return { x0: Math.max(0, b.x0 - m), y0: Math.max(0, b.y0 - m), x1: Math.min(this.W - 1, b.x1 + m), y1: Math.min(this.H - 1, b.y1 + m) };
     }
 
     _clearNode(i) {
       this.occ[i] = 0; this.V[i] = 0; this.Vs[i] = 0; this.C[i] = 0; this.zx[i] = 0; this.zy[i] = 0; this.age[i] = 0;
-      this.envF[i] = 0; this.P[i] = 0; this.Ps[i] = 0; this.prog[i] = 0; this.jx[i] = 0; this.jy[i] = 0; this.jxA[i] = 0; this.jyA[i] = 0; this.qf[i] = 0;
+      this.envF[i] = 0; this.P[i] = 0; this.Ps[i] = 0; this.Pprev[i] = 0; this.prog[i] = 0; this.jx[i] = 0; this.jy[i] = 0; this.jxA[i] = 0; this.jyA[i] = 0; this.qf[i] = 0;
       this.txx[i] = 0; this.tyy[i] = 0; this.txy[i] = 0;
+      this.comp[i] = -1; this.wc[i] = 0; this.ws[i] = 0; this.omega[i] = 0; this.thinT[i] = 0; this.X[i] = 0;
     }
 
     // -------------------------------------------------------- attractant (screened Poisson, SOR)
@@ -998,7 +1199,7 @@
       }
       if (this._foodTotal <= 1e-6 && !this._attrNonZero) return;
       let sweeps = this.p.attractSweeps;
-      if (this._attrDirty > 0) { sweeps *= 4; this._attrDirty--; } else if (this.stepCount & 1) return;
+      if (this._attrDirty > 0) { sweeps *= 4; this._attrDirty--; } else if (this.stepCount % this._iv.attr) return;
       const lam = this.p.attractRange / cf, k = 1 / (lam * lam), om = 1.7;
       let anyA = false;
       for (let s = 0; s < sweeps; s++)
@@ -1018,11 +1219,14 @@
               if (A[c] < 1e-6) A[c] = 0; else anyA = true;
             }
       this._attrNonZero = anyA;
-      if (!this._attrDirty && (this.stepCount & 7) !== 0) return;
-      const W = this.W, H = this.H, At = this.At, ia0 = 1 / this.p.attractThreshold, cap = this.p.attractCap;
-      for (let y = 0; y < H; y++) {
+      if (!this._attrDirty && this.stepCount % this._iv.attrUp !== 0) return;
+      const W = this.W, At = this.At, ia0 = 1 / this.p.attractThreshold, cap = this.p.attractCap;
+      // the sensed field is only needed where the organism is or could grow next
+      const bb = this._bbox(4);
+      if (!bb) return;
+      for (let y = bb.y0; y <= bb.y1; y++) {
         const fy = Math.min(ch - 1.001, Math.max(0, (y + 0.5) / cf - 0.5)), iy = fy | 0, ty = fy - iy;
-        for (let x = 0; x < W; x++) {
+        for (let x = bb.x0; x <= bb.x1; x++) {
           const fx = Math.min(cw - 1.001, Math.max(0, (x + 0.5) / cf - 0.5)), ix = fx | 0, tx = fx - ix;
           const c = iy * cw + ix;
           const a = A[c] * (1 - tx) * (1 - ty) + A[c + 1] * tx * (1 - ty) + A[c + cw] * (1 - tx) * ty + A[c + cw + 1] * tx * ty;
@@ -1035,9 +1239,16 @@
     // -------------------------------------------------------- oscillators (rhythm)
     _updateOscillators(dt) {
       const p = this.p, act = this.active, n = this.nActive, occ = this.occ, off = this.off8;
-      const zx = this.zx, zy = this.zy, nzx = this.nzx, nzy = this.nzy;
-      const At = this.At, R = this.R, nz2 = this.noise2, age = this.age;
-      const w0 = (2 * Math.PI) / p.period, lam = p.oscRelax, D = p.oscCoupling, icap = 1 / p.attractCap;
+      const zx = this.zx, zy = this.zy, nzx = this.nzx, nzy = this.nzy, age = this.age, omega = this.omega;
+      const comp = this.comp, wc = this.wc, ws = this.ws, bodies = this.bodies, nb = bodies.length;
+      const lam = p.oscRelax, D = p.oscCoupling, K = p.waveCoupling * dt, w0 = (2 * Math.PI) / p.period;
+      // each body's wave clock now
+      if (!this._bcos || this._bcos.length < nb) { this._bcos = new Float64Array(Math.max(8, nb * 2)); this._bsin = new Float64Array(Math.max(8, nb * 2)); }
+      const bc = this._bcos, bs = this._bsin;
+      for (let b = 0; b < nb; b++) {
+        const B = bodies[b];
+        if (B.wave) { const a = B.phase + B.omega * (this.time - B.t); bc[b] = Math.cos(a); bs[b] = Math.sin(a); } else { bc[b] = 0; bs[b] = 0; }
+      }
       for (let k = 0; k < n; k++) {
         const i = act[k];
         const x = zx[i], y = zy[i];
@@ -1046,12 +1257,19 @@
           const j = i + off[m];
           if (occ[j]) { const w = NB_W[m]; lx += w * (zx[j] - x); ly += w * (zy[j] - y); }
         }
-        const w = w0 * (1 + p.freqFront * this._fan(i) + p.freqAttract * At[i] * icap - p.freqRepel * Math.min(1, R[i]) + p.freqNoise * nz2[i]);
+        const w = omega[i] || w0; // newly spawned cells run at the base rhythm until the next wave update
         const th = w * dt, th2 = th * th;
         const ca = 1 - th2 * (0.5 - th2 * 0.041666667), sa = th * (1 - th2 * 0.166666667);
         const r2 = x * x + y * y, g = lam * (1 - r2) * dt;
-        nzx[i] = x * ca - y * sa + g * x + D * dt * lx;
-        nzy[i] = x * sa + y * ca + g * y + D * dt * ly;
+        let ax = x * ca - y * sa + g * x + D * dt * lx;
+        let ay = x * sa + y * ca + g * y + D * dt * ly;
+        const b = comp[i];
+        if (b >= 0 && b < nb && (wc[i] !== 0 || ws[i] !== 0)) {
+          // pull toward the body's travelling wave: target = e^{i (clock + offset_i)}
+          const tx = bc[b] * wc[i] - bs[b] * ws[i], ty = bs[b] * wc[i] + bc[b] * ws[i];
+          ax += K * (tx - x); ay += K * (ty - y);
+        }
+        nzx[i] = ax; nzy[i] = ay;
       }
       for (let k = 0; k < n; k++) { const i = act[k]; zx[i] = nzx[i]; zy[i] = nzy[i]; age[i] += dt; }
     }
@@ -1085,57 +1303,127 @@
       }
     }
 
+    // Pacemaker wave. Multi-source BFS from pacemakers (cells on a fresh fan edge, and food) gives
+    // each cell its network distance d; a body's wave has wavelength lambda ~ its own front-to-rear
+    // extent, so cell i should lag the pacemaker by 2*pi*d/lambda. Each body keeps a collective clock,
+    // estimated by demodulating its oscillators, so the wave never jumps when the shape changes.
+    _updateWave() {
+      const p = this.p, act = this.active, n = this.nActive, occ = this.occ, off = this.off8;
+      const wd = this.wd, Q = this.waveQ, Df = this.Df, food = this.food, comp = this.comp, bodies = this.bodies;
+      const V = this.V, zx = this.zx, zy = this.zy, wc = this.wc, ws = this.ws, omega = this.omega;
+      const At = this.At, R = this.R, nz2 = this.noise2, icap = 1 / p.attractCap;
+      // seeds: fresh fan edges. Food is NOT a seed while a body has a fan: distant food hubs must keep
+      // different phases, because the shuttle flow between them is what maintains their tubes.
+      let head = 0, tail = 0;
+      const nb = bodies.length;
+      for (let b = 0; b < nb; b++) bodies[b].hasFan = false;
+      for (let k = 0; k < n; k++) {
+        const i = act[k];
+        if (Df[i] === 0) { wd[i] = 0; Q[tail++] = i; bodies[comp[i]].hasFan = true; } else wd[i] = -1;
+      }
+      for (let k = 0; k < n; k++) { const i = act[k]; if (food[i] > 0.05 && !bodies[comp[i]].hasFan) { wd[i] = 0; Q[tail++] = i; } }
+      while (head < tail) {
+        const i = Q[head++], d = wd[i] + 1;
+        for (let m = 0; m < 8; m++) { const j = i + off[m]; if (occ[j] && wd[j] < 0) { wd[j] = d; Q[tail++] = j; } }
+      }
+      for (let b = 0; b < nb; b++) { const B = bodies[b]; B.maxd = -1; B.sx = 0; B.sy = 0; }
+      for (let k = 0; k < n; k++) { const i = act[k], B = bodies[comp[i]]; if (wd[i] > B.maxd) B.maxd = wd[i]; }
+      const twoPi = 2 * Math.PI;
+      for (let k = 0; k < n; k++) {
+        const i = act[k], B = bodies[comp[i]];
+        if (B.maxd < 0) { wc[i] = 0; ws[i] = 0; continue; } // no pacemaker in this body: free running
+        const ph = (-twoPi * wd[i]) / (p.waveLength * Math.max(p.waveMinLength, B.maxd));
+        const c = Math.cos(ph), sn = Math.sin(ph);
+        wc[i] = c; ws[i] = sn;
+        const v = V[i];
+        B.sx += v * (zx[i] * c + zy[i] * sn); B.sy += v * (zy[i] * c - zx[i] * sn); // z * e^{-i ph}
+      }
+      for (let b = 0; b < nb; b++) {
+        const B = bodies[b];
+        let f = 1 + p.periodSizeLog * Math.log(Math.max(1, B.cells) / p.periodRefCells);
+        f = f < 0.6 ? 0.6 : f > 1.8 ? 1.8 : f;
+        B.omega = twoPi / (p.period * f);
+        B.phase = Math.atan2(B.sy, B.sx); B.t = this.time; B.wave = B.maxd >= 0 ? 1 : 0;
+      }
+      // intrinsic frequency per cell: body rhythm, faster near food, slower on repellent
+      for (let k = 0; k < n; k++) {
+        const i = act[k];
+        omega[i] = bodies[comp[i]].omega * (1 + p.freqFront * this._fan(i) + p.freqAttract * At[i] * icap - p.freqRepel * Math.min(1, R[i]) + p.freqNoise * nz2[i]);
+      }
+    }
+
     // 1 at a fresh edge, falling linearly to 0 at fanDepth cells inside
     _fan(i) { const d = this.Df[i]; return d >= this.p.fanDepth ? 0 : 1 - d / this.p.fanDepth; }
 
     // Box-blurred density of fan protoplasm: big, thick fans score high, small isolated tips low.
     _frontStrength() {
-      const W = this.W, H = this.H, act = this.active, n = this.nActive, Vs = this.Vs;
+      const W = this.W, act = this.active, n = this.nActive, Vs = this.Vs;
       const src = this.tmpE, out = this.Fb, row = this.row, r = this.p.frontStrengthRadius | 0;
-      src.fill(0);
+      const bb = this._bbox(r + 2);
+      if (!bb) return;
+      const { x0, y0, x1, y1 } = bb;
+      // clear the previous footprint, then write fan mass of active cells
+      const pb = this._fbBox || bb;
+      for (let y = Math.min(pb.y0, y0); y <= Math.max(pb.y1, y1); y++) {
+        const o = y * W, xa = Math.min(pb.x0, x0), xb = Math.max(pb.x1, x1);
+        for (let x = xa; x <= xb; x++) { src[o + x] = 0; out[o + x] = 0; }
+      }
+      this._fbBox = bb;
       for (let k = 0; k < n; k++) { const i = act[k]; src[i] = Vs[i] * this._fan(i); }
       const norm = 1 / ((2 * r + 1) * (2 * r + 1));
-      for (let y = 0; y < H; y++) {
+      for (let y = y0; y <= y1; y++) {
         let acc = 0; const o = y * W;
-        for (let x = -r; x < W; x++) {
-          if (x + r < W) acc += src[o + x + r];
-          if (x - r - 1 >= 0) acc -= src[o + x - r - 1];
-          if (x >= 0) row[o + x] = acc;
+        for (let x = x0 - r; x <= x1; x++) {
+          if (x + r <= x1) acc += src[o + x + r];
+          if (x - r - 1 >= x0) acc -= src[o + x - r - 1];
+          if (x >= x0) row[o + x] = acc;
         }
       }
-      for (let x = 0; x < W; x++) {
+      for (let x = x0; x <= x1; x++) {
         let acc = 0;
-        for (let y = -r; y < H; y++) {
-          if (y + r < H) acc += row[(y + r) * W + x];
-          if (y - r - 1 >= 0) acc -= row[(y - r - 1) * W + x];
-          if (y >= 0) out[y * W + x] = acc * norm;
+        for (let y = y0 - r; y <= y1; y++) {
+          if (y + r <= y1) acc += row[(y + r) * W + x];
+          if (y - r - 1 >= y0) acc -= row[(y - r - 1) * W + x];
+          if (y >= y0) out[y * W + x] = acc * norm;
         }
       }
       // reference = (smoothed) strongest front, so strength is relative and scale-free
       let mx = 0;
       for (let k = 0; k < n; k++) { const v = out[act[k]]; if (v > mx) mx = v; }
-      this._fbRef = this._fbRef ? this._fbRef + (mx - this._fbRef) * 0.05 : mx;
+      this._fbRef = this._fbRef ? this._fbRef + (mx - this._fbRef) * 0.05 * this._iv.fan : mx;
       this._fbRefInv = this._fbRef > 1e-6 ? 1 / this._fbRef : 0;
     }
 
     // -------------------------------------------------------- polarity (per body heading)
     _updatePolarity(dtp) {
       const p = this.p, act = this.active, n = this.nActive, occ = this.occ, off = this.off8, W = this.W;
-      const comp = this.comp, Q = this.fanQ, V = this.V, polX = this.polX, polY = this.polY, At = this.At, food = this.food;
+      const comp = this.comp, Q = this.fanQ, V = this.V, polX = this.polX, polY = this.polY, At = this.At, food = this.food, modeA = this.mode, runA = this.runF;
       for (let k = 0; k < n; k++) comp[act[k]] = -1;
       const bodies = [];
       for (let k = 0; k < n; k++) {
         const s0 = act[k]; if (comp[s0] >= 0) continue;
         const id = bodies.length; let head = 0, tail = 0; Q[tail++] = s0; comp[s0] = id;
-        let m = 0, mx = 0, my = 0, fm = 0, fx = 0, fy = 0, ux = 0, uy = 0, gx = 0, gy = 0, cnt = 0, onFood = 0;
+        let m = 0, mx = 0, my = 0, fm = 0, fx = 0, fy = 0, ux = 0, uy = 0, gx = 0, gy = 0, cnt = 0, onFood = 0, md = 0, rn = 0, edge = 0;
         while (head < tail) {
           const i = Q[head++], x = i % W, y = (i / W) | 0, v = V[i], f = this._fan(i) * v;
-          m += v; mx += v * x; my += v * y; fm += f; fx += f * x; fy += f * y; ux += polX[i]; uy += polY[i]; cnt++;
+          m += v; mx += v * x; my += v * y; fm += f; fx += f * x; fy += f * y; ux += polX[i]; uy += polY[i]; cnt++; md += modeA[i]; rn += runA[i]; if (this.Df[i] === 0) edge++;
           if (food[i] > 0.02) onFood++;
           if (f > 0) { gx += f * (At[i + 1] - At[i - 1]); gy += f * (At[i + W] - At[i - W]); }
           for (let q = 0; q < 8; q++) { const j = i + off[q]; if (occ[j] && comp[j] < 0) { comp[j] = id; Q[tail++] = j; } }
         }
-        const b = { mass: m, cx: mx / (m || 1), cy: my / (m || 1), cells: cnt, hx: 0, hy: 0, feeding: Math.min(1, onFood / p.feedingCells) };
+        const b = { mass: m, cx: mx / (m || 1), cy: my / (m || 1), cells: cnt, hx: 0, hy: 0, feeding: Math.min(1, onFood / p.feedingCells), mode: md / cnt, run: 0, edge };
+        // migration mode: a strong food gradient or a spontaneous run pushes toward 'lightning'
+        let grad = 0;
+        if (fm > 1e-6) grad = Math.hypot(gx, gy) / fm;
+        b.run = rn / cnt >= 0.5 ? 1 : 0;
+        if (dtp > 0) {
+          // spontaneous runs (run-and-tumble): start at lightningRunRate, last ~lightningRunTime
+          if (b.feeding > 0.2) b.run = 0;
+          else if (b.run) { if (this.rand() < dtp / p.lightningRunTime) b.run = 0; }
+          else if (this.rand() < p.lightningRunRate * dtp) b.run = 1;
+          const target = b.feeding > 0.2 ? 0 : grad > p.lightningGradient || b.run ? 1 : 0;
+          b.mode += (target - b.mode) * Math.min(1, dtp / p.modeTime);
+        }
         let hx = ux, hy = uy, hl = Math.hypot(hx, hy);
         if (hl < 1e-6) { const a = this.rand() * 6.283185; hx = Math.cos(a); hy = Math.sin(a); } else { hx /= hl; hy /= hl; }
         if (dtp > 0) {
@@ -1157,15 +1445,52 @@
         bodies.push(b);
       }
       const align = this.align, rear = this.rear;
-      for (const b of bodies) { const relax = 1 - p.feedingSpread * b.feeding; b.P = p.polarity * relax; b.R = p.rearContraction * relax; }
-      for (let k = 0; k < n; k++) {
+      for (const b of bodies) {
+        const relax = 1 - p.feedingSpread * b.feeding;
+        b.P = Math.min(0.98, (p.polarity + p.lightningFocus * b.mode) * relax); b.R = p.rearContraction * relax;
+        b.pace = 1 + p.lightningSpeed * b.mode;
+      }
+      // Remnants that cannot sustain themselves wither: a fragment with no food and no growing edge
+      // that is tiny, or small next to the main body, dries up over a second or two.
+      if (bodies.length > 1) {
+        let big = 0;
+        for (const b of bodies) if (b.cells > big) big = b.cells;
+        const lim = Math.max(p.minBodyCells, 0.06 * big);
+        let removed = false;
+        for (const b of bodies) b.doomed = b.feeding === 0 && b.cells < lim && (b.cells < p.minBodyCells || b.edge === 0);
+        for (let k = 0; k < n; k++) {
+          const i = act[k], b = bodies[comp[i]];
+          if (!b.doomed) continue;
+          const v = V[i], keep = b.cells < p.minBodyCells ? 0 : 0.8;  // tiny bits vanish at once
+          const loss = v * (1 - keep);
+          V[i] = v * keep; this.Vs[i] *= keep;
+          this.stats.lost += loss; this.stats.dried = (this.stats.dried || 0) + loss;
+          if (V[i] < 0.5 * p.minThickness) { this.stats.lost += V[i]; this.stats.dried += V[i]; this._clearNode(i); removed = true; }
+        }
+        if (removed) {
+          let w = 0; const remap = new Int32Array(bodies.length);
+          for (let b = 0; b < bodies.length; b++) {
+            const B = bodies[b];
+            let alive = false;
+            if (B.doomed) for (let k = 0; k < n && !alive; k++) { const i = act[k]; if (occ[i] && comp[i] === b) alive = true; }
+            else alive = true;
+            if (alive) { remap[b] = w; bodies[w++] = B; } else remap[b] = -1;
+          }
+          bodies.length = w;
+          for (let k = 0; k < n; k++) { const i = act[k]; if (occ[i]) comp[i] = remap[comp[i]]; }
+          this._rebuildActive();
+        }
+      }
+      const n2 = this.nActive;
+      for (let k = 0; k < n2; k++) {
         const i = act[k], b = bodies[comp[i]];
         polX[i] = b.hx; polY[i] = b.hy;
         const dx = (i % W) - b.cx, dy = ((i / W) | 0) - b.cy, dl = Math.hypot(dx, dy);
         const c = dl > 1e-6 ? (dx * b.hx + dy * b.hy) / dl : 0;
         const h = 0.5 + 0.5 * c;
-        align[i] = 1 - b.P + b.P * h * h;
+        align[i] = (1 - b.P + b.P * h * h) * (1 - p.feedingFanDamp * b.feeding);
         rear[i] = c < 0 ? 1 + b.R * c : 1;
+        modeA[i] = b.mode; this.pace[i] = b.pace; runA[i] = b.run;
       }
       this.bodies = bodies;
     }
@@ -1180,9 +1505,12 @@
 
     _computeCapacity() {
       const p = this.p, act = this.active, n = this.nActive, kap = this.kappa, zx = this.zx, S = this.S, C = this.C, food = this.food;
+      const V = this.V, X = this.X, rear = this.rear, align = this.align, Df = this.Df;
       const a = p.oscAmplitude, Fb = this.Fb, fbi = this._fbRefInv, fc = p.frontCompetition, sexp = p.frontStrengthExp;
-      // slowly varying factors (environment, staleness) are refreshed every 4th step
-      const env = this.envF, stS = this.staleS, stT = this.staleT, refresh = (this.stepCount & 3) === 0;
+      const sc = p.sheetCapacity, fbon = p.frontBonus, tcap = p.tubeCapacity, fcap = p.foodCapacity, fhalf = p.foodHalf;
+      const aSoft = p.agentSoft, aPulse = p.agentPulse, fanD = p.fanDepth, ifanD = 1 / fanD;
+      // slowly varying factors (environment, staleness) are refreshed every 1/15 s
+      const env = this.envF, stS = this.staleS, stT = this.staleT, refresh = this.stepCount % this._iv.env === 0;
       for (let k = 0; k < n; k++) {
         const i = act[k];
         let c = zx[i]; if (c > 1.2) c = 1.2; else if (c < -1.2) c = -1.2;
@@ -1191,10 +1519,15 @@
           env[i] = Math.exp(this._quality(i)); stS[i] = Math.exp(-p.slimeStaleness * s); stT[i] = Math.exp(-p.tubeStaleness * s);
         }
         let sig = Fb[i] * fbi; sig = sig >= 1 ? 1 : sexp === 2 ? sig * sig : Math.pow(sig, sexp);
-        const sheet = p.sheetCapacity * (this.rear[i] + p.frontBonus * this._fan(i) * this.align[i] * (1 - fc + fc * sig)) * stS[i];
-        const tube = p.tubeCapacity * C[i] * stT[i] * (0.5 + 0.5 * this.rear[i]);
-        const f = food[i], fd = f > 0 ? (p.foodCapacity * f) / (f + p.foodHalf) : 0;
-        kap[i] = (sheet + tube + fd) * env[i] * (1 - a * c);
+        const d = Df[i], fan = d >= fanD ? 0 : 1 - d * ifanD;
+        const ri = rear[i];
+        const sheet = sc * (ri + fbon * fan * align[i] * (1 - fc + fc * sig)) * stS[i];
+        let tube = tcap * C[i] * stT[i] * (0.5 + 0.5 * ri);
+        const f = food[i], fd = f > 0 ? (fcap * f) / (f + fhalf) : 0;
+        let amp = a;
+        const x = X[i];
+        if (x > 0) { let ag = x / (V[i] + 1e-6); if (ag > 1) ag = 1; tube *= 1 + aSoft * ag; amp *= 1 + aPulse * ag; }
+        kap[i] = (sheet + tube + fd) * env[i] * (1 - amp * c);
       }
     }
 
@@ -1212,7 +1545,7 @@
       const cap = Math.max(m, (this._vecCap * 1.5) | 0);
       const F = () => new Float64Array(cap);
       this.cx = F(); this.cb = F(); this.ck = F(); this.cdiag = F(); this.cr = F(); this.cz = F(); this.cd = F(); this.cq = F();
-      this.cout = F(); this.clim = F(); this.cin = F(); this.cinx = F(); this.ciny = F();
+      this.cout = F(); this.clim = F(); this.cin = F(); this.cinx = F(); this.ciny = F(); this.cconc = F();
       this._vecCap = cap;
     }
 
@@ -1224,16 +1557,18 @@
       this._ensureEdgeCap(4 * n + 4);
       for (let k = 0; k < n; k++) cmap[act[k]] = k;
       const eA = this.eA, eB = this.eB, eKA = this.eKA, eKB = this.eKB, eDir = this.eDir, eG = this.eG;
-      const g0 = p.conductance * dt, kd = 0.5 * p.tubeConductance;
+      const g0 = p.conductance * dt, kd = 0.5 * p.tubeConductance, gcap = p.conductanceCap * dt, kap = this.kappa;
       let ne = 0;
       for (let k = 0; k < n; k++) {
-        const i = act[k], vi = Vs[i], ci = C[i];
+        const i = act[k], vi = Vs[i], ci = C[i], ki = kap[i];
         for (let f = 0; f < 4; f++) {
           const j = i + offF[f];
           if (!occ[j]) continue;
           const vm = 0.5 * (vi + Vs[j]);
           eA[ne] = i; eB[ne] = j; eKA[ne] = k; eKB[ne] = cmap[j]; eDir[ne] = f;
-          eG[ne] = FW_W[f] * g0 * vm * vm * (1 + kd * (ci + C[j]));
+          let g = FW_W[f] * g0 * vm * vm * (1 + kd * (ci + C[j]));
+          const lim = gcap * (ki < kap[j] ? ki : kap[j]);
+          eG[ne] = g < lim ? g : lim;
           ne++;
         }
       }
@@ -1243,6 +1578,10 @@
     _matvec(x, y) {
       const n = this.nActive, kap = this.ck, ne = this.nEdges, eKA = this.eKA, eKB = this.eKB, eG = this.eG;
       for (let k = 0; k < n; k++) y[k] = kap[k] * x[k];
+      this._edgeApply(x, y, ne, eKA, eKB, eG);
+    }
+
+    _edgeApply(x, y, ne, eKA, eKB, eG) {
       for (let e = 0; e < ne; e++) {
         const a = eKA[e], b = eKB[e], t = eG[e] * (x[a] - x[b]);
         y[a] += t; y[b] -= t;
@@ -1257,18 +1596,26 @@
       const act = this.active, P = this.P, V = this.V, kappa = this.kappa;
       const x = this.cx, bv = this.cb, kap = this.ck, diag = this.cdiag, r = this.cr, z = this.cz, d = this.cd, q = this.cq;
       const ne = this.nEdges, eKA = this.eKA, eKB = this.eKB, eG = this.eG;
-      for (let k = 0; k < n; k++) { const i = act[k]; x[k] = P[i]; bv[k] = V[i]; kap[k] = kappa[i]; diag[k] = kappa[i]; }
+      const Pp = this.Pprev;
+      for (let k = 0; k < n; k++) {
+        const i = act[k], pi = P[i];
+        x[k] = pi + (pi - Pp[i]); Pp[i] = pi; // extrapolate the smooth pressure oscillation
+        bv[k] = V[i]; kap[k] = kappa[i]; diag[k] = kappa[i];
+      }
       for (let e = 0; e < ne; e++) { const g = eG[e]; diag[eKA[e]] += g; diag[eKB[e]] += g; }
       this._matvec(x, q);
       let bb = 0, rz = 0, rr = 0;
       for (let k = 0; k < n; k++) {
         const ri = bv[k] - q[k], zi = ri / diag[k];
-        r[k] = ri; z[k] = zi; d[k] = zi; rz += ri * zi; bb += bv[k] * bv[k]; rr += ri * ri;
+        r[k] = ri; z[k] = zi; d[k] = 0; rz += ri * zi; bb += bv[k] * bv[k]; rr += ri * ri;
       }
       const tol2 = this.p.cgTol * this.p.cgTol * bb;
-      let it = 0;
-      while (rr > tol2 && it < this.p.cgMaxIter) {
-        this._matvec(d, q);
+      let it = 0, beta = 0;
+      const maxIt = this.p.cgMaxIter;
+      while (rr > tol2 && it < maxIt) {
+        // d = z + beta d and q = A d in one node pass, then the edge pass
+        for (let k = 0; k < n; k++) { const dk = z[k] + beta * d[k]; d[k] = dk; q[k] = kap[k] * dk; }
+        this._edgeApply(d, q, ne, eKA, eKB, eG);
         let dq = 0;
         for (let k = 0; k < n; k++) dq += d[k] * q[k];
         if (!(dq > 0)) break;
@@ -1279,8 +1626,7 @@
           r[k] = ri; rr += ri * ri;
           const zi = ri / diag[k]; z[k] = zi; rzn += ri * zi;
         }
-        const beta = rzn / rz; rz = rzn;
-        for (let k = 0; k < n; k++) d[k] = z[k] + beta * d[k];
+        beta = rzn / rz; rz = rzn;
         it++;
       }
       const tp = this.p.dt / this.p.period, Ps = this.Ps;
@@ -1301,24 +1647,28 @@
         eQ[e] = fl;
         if (fl > 0) out[eKA[e]] += fl; else out[eKB[e]] -= fl;
       }
-      for (let k = 0; k < n; k++) { const v = V[act[k]]; lim[k] = out[k] > v ? v / out[k] : 1; }
+      const X = this.X, conc = this.cconc;
+      for (let k = 0; k < n; k++) { const i = act[k], v = V[i]; lim[k] = out[k] > v ? v / out[k] : 1; conc[k] = v > 1e-6 ? X[i] / v : 0; }
       const hdt = 0.5 / dt;
       for (let e = 0; e < ne; e++) {
         let fl = eQ[e];
         if (fl === 0) continue;
         const a = eKA[e], b = eKB[e], i = eA[e], j = eB[e];
-        if (fl > 0) { fl *= lim[a]; inV[b] += fl; inZx[b] += fl * zx[i]; inZy[b] += fl * zy[i]; }
-        else { fl *= lim[b]; inV[a] -= fl; inZx[a] -= fl * zx[j]; inZy[a] -= fl * zy[j]; }
+        let dx;
+        if (fl > 0) { fl *= lim[a]; inV[b] += fl; inZx[b] += fl * zx[i]; inZy[b] += fl * zy[i]; dx = fl * conc[a]; }
+        else { fl *= lim[b]; inV[a] -= fl; inZx[a] -= fl * zx[j]; inZy[a] -= fl * zy[j]; dx = fl * conc[b]; }
         eQ[e] = fl;
         V[i] -= fl; V[j] += fl;
+        X[i] -= dx; X[j] += dx;   // the agent rides with the protoplasm (upwind, conservative)
         const f = eDir[e], h = fl * hdt, hx = h * FW_DX[f], hy = h * FW_DY[f];
         jx[i] += hx; jy[i] += hy; jx[j] += hx; jy[j] += hy;
       }
-      const adv = p.oscAdvection, tauS = dt / (0.5 * p.period), tauJ = dt / p.fluxAvgTime;
+      const adv = p.oscAdvection, tauS = dt / (0.5 * p.period), tauJ = dt / p.fluxAvgTime, xdec = Math.exp(-dt / p.agentTime);
       const jxA = this.jxA, jyA = this.jyA, txx = this.txx, tyy = this.tyy, txy = this.txy, Vs = this.Vs;
       for (let k = 0; k < n; k++) {
         const i = act[k];
         if (V[i] < 0) V[i] = 0;
+        if (X[i] !== 0) { X[i] *= xdec; if (X[i] < 1e-5) X[i] = 0; }
         const inv = inV[k];
         if (inv > 0 && adv > 0) {
           const m = (adv * inv) / (V[i] + 1e-6), mm = m > 1 ? 1 : m;
@@ -1339,7 +1689,9 @@
         const i = act[k];
         const f = food[i];
         if (f > 0) {
-          let e = (dt * p.eatRate * V[i] * f) / (f + p.foodHalf);
+          const fs = f / (f + p.foodHalf);
+          this.X[i] += dt * p.agentRate * fs * (V[i] - this.X[i]); // food saturates protoplasm with agent
+          let e = dt * p.eatRate * V[i] * fs;
           if (e > f) e = f;
           food[i] = f - e; this.Asrc[this.coarseIdx[i]] -= e; V[i] += p.foodYield * e; this.stats.eaten += e; this._foodTotal -= e;
         }
@@ -1400,6 +1752,7 @@
       for (let k = 0; k < n; k++) {
         const i = act[k];
         let target = wgt[i] * Math.pow(qe[i], sexp) * iqs;
+        if (this.X[i] > 0) { const ag = Math.min(1, this.X[i] / (this.V[i] + 1e-6)); target *= 1 + p.agentTube * ag; }
         if (target > cmax) target = cmax;
         const c0 = C[i];
         const cc = c0 + dt * (target > c0 ? ga : gb) * (target - c0);
@@ -1411,8 +1764,8 @@
     _slime(dt) {
       const p = this.p, act = this.active, n = this.nActive, S = this.S;
       for (let k = 0; k < n; k++) { const i = act[k]; S[i] += dt * p.slimeDeposit * (1 - S[i]); }
-      if (this.stepCount % 16 === 0) {
-        const d = 1 - 16 * dt * p.slimeDecay;
+      if (this.stepCount % this._iv.slimeDecay === 0) {
+        const d = 1 - this._iv.slimeDecay * dt * p.slimeDecay;
         for (let i = 0; i < this.N; i++) if (S[i] !== 0) S[i] = S[i] > 1e-4 ? S[i] * d : 0;
       }
     }
@@ -1420,21 +1773,26 @@
     // -------------------------------------------------------- retraction (topology preserving)
     _dissolve() {
       const p = this.p, act = this.active, n = this.nActive, V = this.V, occ = this.occ, off = this.off8, vmin = p.minThickness;
+      const age = this.age, Vs = this.Vs, thinT = this.thinT, per = p.period, vlo = 0.4 * vmin;
       let loopChecks = p.loopChecksPerStep, bigN = 0;
+      const dtStep = p.dt, isoCheck = this.stepCount % this._iv.polarity === 0; // isolated thick cells are rare
       const bigLoop = this._bigLoop || (this._bigLoop = new Int32Array(64));
       const k0 = n ? (this.stepCount * 7919) % n : 0; // rotate start so loop opening is spread out
       for (let kk = 0; kk < n; kk++) {
         const k = kk + k0 < n ? kk + k0 : kk + k0 - n;
         const i = act[k];
         if (!occ[i]) continue;
+        const vi = V[i];
+        const thin = vi < vlo || (age[i] >= per && Vs[i] < vmin);
+        if (thin) thinT[i] += dtStep; else { thinT[i] = 0; if (!isoCheck) continue; }
         let wsum = 0;
         for (let m = 0; m < 8; m++) { const j = i + off[m]; if (occ[j]) wsum += NB_W[m]; }
-        const young = this.age[i] < p.period;
-        const thin = young ? V[i] < 0.4 * vmin : this.Vs[i] < vmin || V[i] < 0.4 * vmin;
         if (!thin && wsum >= 1.0) continue;
         // a cell whose removal would split the body is kept: veins retract from their tips.
         // Strands that are part of a loop may break (small loops: bounded BFS; big loops: Tarjan).
-        if (wsum >= 1.0 && this._isBridge(i)) {
+        // A thin, tube-less bridge that has starved for bridgeHold seconds snaps: the body splits.
+        const starved = (thinT[i] > p.bridgeHold && this.C[i] < 0.2) || this.R[i] > p.lightFragment;
+        if (!starved && wsum >= 1.0 && this._isBridge(i)) {
           if (loopChecks <= 0 || !this._removalKeepsConnected(i, p.loopCheckBudget)) {
             if (bigN < 64) bigLoop[bigN++] = i;
             continue;
@@ -1470,7 +1828,7 @@
             this.align[j] = this.align[i]; this.rear[j] = this.rear[i]; if (this.Fb[i] > this.Fb[j]) this.Fb[j] = this.Fb[i];
             const fj = this.food[j], fdj = fj > 0 ? (p.foodCapacity * fj) / (fj + p.foodHalf) : 0;
             barrier[j] = base / ((this._sheetCapacity(j, 1, p.slimeAvoid) + fdj) * Math.exp(this._quality(j)));
-            if (sid - lastT[j] > 30) prog[j] = 0;
+            if (sid - lastT[j] > this._iv.touch) prog[j] = 0;
             lastT[j] = sid;
           }
           const dr = (NB_IL[m] * (pi - barrier[j])) / barrier[j];
@@ -1484,15 +1842,17 @@
         for (let m = 0; m < 8; m++) if (occ[j + off[m]]) nw += NB_W[m];
         const shape = nw * nw * 0.25; // flat edge -> 1, notch -> >1, spike tip -> <1 (surface tension)
         let sg = this.Fb[src[j]] * this._fbRefInv; sg = sg >= 1 ? 1 : Math.pow(sg, p.frontStrengthExp);
-        if (dr > 0) prog[j] += dt * p.frontSpeed * (dr > sat ? 1 : dr / sat) * shape * (0.25 + 0.75 * sg) * this.align[src[j]] * (0.7 + 0.6 * this.rand());
+        if (dr > 0) prog[j] += dt * p.frontSpeed * this.pace[src[j]] * (dr > sat ? 1 : dr / sat) * shape * (0.25 + 0.75 * sg) * this.align[src[j]] * (0.7 + 0.6 * this.rand());
         else { prog[j] -= dt; if (prog[j] < 0) prog[j] = 0; }
         if (prog[j] >= 1) {
           const s = src[j], V = this.V;
           const v = Math.min(p.seedThickness, V[s] - 0.6 * p.minThickness);
           if (v <= 0) { prog[j] = 0.9; continue; }
           V[s] -= v; V[j] = v; this.Vs[j] = v; occ[j] = 1; this.C[j] = 0; this.age[j] = 0;
-          this.zx[j] = this.zx[s]; this.zy[j] = this.zy[s]; P[j] = P[s]; this.Ps[j] = this.Ps[s]; this.Df[j] = 0; prog[j] = 0;
+          this.zx[j] = this.zx[s]; this.zy[j] = this.zy[s]; P[j] = P[s]; this.Pprev[j] = this.Pprev[s]; this.Ps[j] = this.Ps[s]; this.Df[j] = 0; prog[j] = 0;
           this.polX[j] = this.polX[s]; this.polY[j] = this.polY[s]; this.align[j] = this.align[s]; this.rear[j] = this.rear[s];
+          this.comp[j] = this.comp[s]; this.wc[j] = this.wc[s]; this.ws[j] = this.ws[s]; this.omega[j] = this.omega[s]; this.wd[j] = this.wd[s];
+          this.mode[j] = this.mode[s]; this.pace[j] = this.pace[s]; this.runF[j] = this.runF[s];
           this.stats.born++;
         }
       }
@@ -1532,7 +1892,7 @@
           if (mj === ttag && --need === 0) return true;
         }
       }
-      this.nextLoopCheck[i] = this.stepCount + 20 + ((this.rand() * 40) | 0);
+      this.nextLoopCheck[i] = this.stepCount + this._iv.loop * (1 + 2 * this.rand()) | 0;
       return false;
     }
 
@@ -1656,7 +2016,7 @@
   // arrays that make up the full simulation state (for toJSON / fromJSON)
   SlimeMold._STATE_ARRAYS = ['occ', 'V', 'Vs', 'C', 'age', 'zx', 'zy', 'P', 'Ps', 'jx', 'jy', 'jxA', 'jyA', 'txx', 'tyy', 'txy',
     'prog', 'Df', 'Fb', 'polX', 'polY', 'align', 'rear', 'comp', 'wall', 'S', 'food', 'Rp', 'Rt', 'R', 'At', 'Ac', 'Asrc',
-    'envF', 'staleS', 'staleT', 'lastTouch', 'nextLoopCheck'];
+    'envF', 'staleS', 'staleT', 'lastTouch', 'nextLoopCheck', 'wd', 'wc', 'ws', 'omega', 'thinT', 'X', 'Pprev', 'mode', 'pace', 'runF'];
   SlimeMold.DEFAULTS = DEFAULTS;
   SlimeMold.RENDER_DEFAULTS = RENDER_DEFAULTS;
 
