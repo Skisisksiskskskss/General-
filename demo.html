@@ -86,7 +86,7 @@
   <button data-tool="spawn">Inoculate<kbd>7</kbd></button>
   <span class="sep" aria-hidden="true"></span>
   <button id="pause">Pause<kbd>Space</kbd></button>
-  <button id="speed" title="Simulation speed">Speed 1×</button>
+  <button id="speed" title="Simulation speed ([ and ] keys)">Speed 1×</button>
   <button id="particles" aria-pressed="true">Streaming<kbd>T</kbd></button>
   <label class="sub" for="scene" style="display:inline">Scene</label>
   <select id="scene">
@@ -111,8 +111,10 @@
   <span>area <b id="rArea">0</b> cells</span>
   <span>bodies <b id="rBodies">0</b></span>
   <span>eaten <b id="rEaten">0</b></span>
-  <span>period <b id="rPeriod">2.4</b> s</span>
-  <span>sim <b id="rMs">0</b> ms/step</span>
+  <span>state <b id="rState">–</b></span>
+  <span>pulse <b id="rPeriod">2.4</b> s</span>
+  <span>speed <b id="rSpeed">1×</b></span>
+  <span>sim <b id="rMs">0</b> ms/step <span id="rThread"></span></span>
   <span><b id="rFps">0</b> fps</span>
 </div>
 <div class="legend">
@@ -133,22 +135,33 @@
   const plate = document.getElementById('plate');
   let slime, particles, lights = [];
   let tool = 'food', paused = false, speedIdx = 0, showParticles = true;
-  const speeds = [1, 2, 4];
+  const speeds = [1, 2, 5, 10, 25];
 
   // ------------------------------------------------------------------ scenes
+  // layout randomness for the scenes (kept separate from the simulation's own seeded RNG)
+  function layoutRng(seed) {
+    let a = seed >>> 0;
+    return () => { a = (a + 0x6d2b79f5) >>> 0; let t = a; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+  }
+
   function build(scene) {
-    // the maze needs a longer-range smell so the food can be detected around the baffles
-    slime = new SlimeMold({ width: WORLD_W, height: WORLD_H, seed: (Math.random() * 1e9) | 0, attractRange: scene === 'maze' ? 100 : 40 });
+    if (slime) slime.dispose();
+    const seed = (Math.random() * 1e9) | 0;
+    // The simulation runs in a Web Worker when the browser allows it (a whole core for the
+    // sub-steps, drawing in parallel) and on this thread otherwise - same results either way.
+    // The maze needs a longer-range smell so the food can be detected around the baffles.
+    slime = SlimeMold.threaded({ width: WORLD_W, height: WORLD_H, seed, attractRange: scene === 'maze' ? 100 : 40 });
     lights = [];
-    const r = () => slime.rand();
+    const r = layoutRng(seed ^ 0x9e3779b9);
     if (scene === 'forage') {
       slime.spawn(170, 330, { radius: 46 });
       const spots = [[520, 150], [700, 420], [430, 520], [820, 170], [300, 120]];
       for (const [x, y] of spots) slime.addFood(x + (r() - 0.5) * 40, y + (r() - 0.5) * 40, { radius: 16 });
     } else if (scene === 'network') {
       slime.spawn(480, 320, { radius: 60, mass: 1300 });
+      // nine flakes around the inoculum: it engulfs them all and links them into a network of hubs
       for (let k = 0; k < 9; k++) {
-        const a = (k / 9) * Math.PI * 2 + r() * 0.4, d = 170 + r() * 90;
+        const a = (k / 9) * Math.PI * 2 + r() * 0.4, d = 115 + r() * 60;
         slime.addFood(480 + Math.cos(a) * d * 1.35, 320 + Math.sin(a) * d * 0.95, { radius: 14 });
       }
     } else if (scene === 'maze') {
@@ -167,7 +180,10 @@
     }
     slime.on('foodReached', () => toast('Reached an oat flake'));
     slime.on('foodEaten', () => toast('Oat flake consumed'));
-    slime.on('bodies', (e) => toast(e.count > e.previous ? `Split into ${e.count} bodies` : e.count > 0 ? (e.count === 1 ? 'Bodies fused' : `${e.count} bodies`) : ''));
+    slime.on('bodies', (e) => {
+      if (e.reason === 'split') toast(`Split into ${e.count} bodies`);
+      else if (e.reason === 'fused') toast(e.count === 1 ? 'Bodies fused into one' : `Bodies fused (${e.count} left)`);
+    });
     slime.on('extinct', () => toast('The plasmodium is gone. Inoculate a new one (7).'));
     particles = new SlimeMold.StreamParticles(slime, { count: 900 });
     if (scene === 'maze' && speedIdx === 0) setSpeed(1); // the maze takes a few minutes at 1x
@@ -249,6 +265,8 @@
     else if (ev.key === ' ') { ev.preventDefault(); togglePause(); }
     else if (ev.key === 'r' || ev.key === 'R') build(sceneSel.value);
     else if (ev.key === 't' || ev.key === 'T') toggleParticles();
+    else if (ev.key === ']') setSpeed(Math.min(speeds.length - 1, speedIdx + 1));
+    else if (ev.key === '[') setSpeed(Math.max(0, speedIdx - 1));
   });
 
   // ------------------------------------------------------------------ toasts
@@ -263,17 +281,22 @@
   }
 
   // ------------------------------------------------------------------ main loop
+  // The simulation always advances in fixed 1/30 s steps, so speed only changes how many steps run
+  // per frame, never what happens. Each frame the sim gets a time budget; if the machine can't keep
+  // up, the plasmodium simply runs slower than requested (the readout shows the achieved speed).
   const $ = (id) => document.getElementById(id);
-  let lastT = performance.now(), fpsAcc = 0, fpsN = 0, msAcc = 0, msN = 0, hudT = 0;
+  let lastT = performance.now(), fpsAcc = 0, fpsN = 0, hudT = 0, simAcc = 0, realAcc = 0, renderMs = 3;
   function frame(now) {
     const dt = Math.min(0.1, (now - lastT) / 1000); lastT = now;
     if (!paused) {
-      const t0 = performance.now();
-      const n = slime.step(dt);
-      if (n) { msAcc += (performance.now() - t0) / n; msN++; }
-      if (showParticles) particles.update(dt);
+      const simT0 = slime.time;
+      // main-thread mode: the sim gets what is left of the frame after drawing (ignored by a worker)
+      slime.step(dt, Math.max(4, 15 - renderMs));
+      simAcc += slime.time - simT0; realAcc += dt;
+      if (showParticles && speeds[speedIdx] <= 5) particles.update(dt);
     }
     // plate
+    const r0 = performance.now();
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     slime.draw(ctx, { width: canvas.width, height: canvas.height, resolution: 2 });
     const s = canvas.width / WORLD_W;
@@ -283,22 +306,29 @@
       g.addColorStop(0, 'rgba(132, 104, 214, 0.3)'); g.addColorStop(0.7, 'rgba(132, 104, 214, 0.12)'); g.addColorStop(1, 'rgba(132, 104, 214, 0)');
       ctx.fillStyle = g; ctx.beginPath(); ctx.arc(L.x * s, L.y * s, L.radius * s, 0, Math.PI * 2); ctx.fill();
     }
-    if (showParticles) particles.draw(ctx, { scale: s });
+    // streaming tracers only make sense at low speed (the flow reverses every half pulse)
+    if (showParticles && speeds[speedIdx] <= 5) particles.draw(ctx, { scale: s });
+    renderMs = 0.9 * renderMs + 0.1 * (performance.now() - r0);
     // HUD (4x per second)
     fpsAcc += dt; fpsN++; hudT += dt;
     if (hudT > 0.25) {
-      const st = slime.getStats();
+      const st = slime.getStats(), bodies = slime.getBodies();
+      const main = bodies.reduce((a, b) => (!a || b.cells > a.cells ? b : a), null);
       $('rTime').textContent = st.time.toFixed(0);
       $('rMass').textContent = st.mass.toFixed(0);
       $('rArea').textContent = st.cells;
       $('rBodies').textContent = st.bodies;
       $('rEaten').textContent = st.eaten.toFixed(0);
-      $('rPeriod').textContent = slime.params.period.toFixed(1);
-      $('rMs').textContent = msN ? (msAcc / msN).toFixed(2) : '–';
+      $('rState').textContent = main ? main.state : '–';
+      $('rPeriod').textContent = main && main.period ? main.period.toFixed(1) : slime.params.period.toFixed(1);
+      const want = speeds[speedIdx], got = realAcc > 0 ? simAcc / realAcc : 0;
+      $('rSpeed').textContent = paused ? 'paused' : got < want * 0.93 ? `${want}× (running ${got.toFixed(1)}×)` : `${want}×`;
+      $('rMs').textContent = st.stepMs ? st.stepMs.toFixed(2) : '–';
+      $('rThread').textContent = st.threaded ? '(worker)' : '(main thread)';
       $('rFps').textContent = (fpsN / fpsAcc).toFixed(0);
-      fpsAcc = 0; fpsN = 0; msAcc = 0; msN = 0; hudT = 0;
+      fpsAcc = 0; fpsN = 0; hudT = 0; simAcc = 0; realAcc = 0;
     }
-    // pulse indicator follows the body's average contraction
+    // pulse indicator follows the main body's contraction
     const b = slime.getBodies()[0];
     const pz = b ? slime.pulseAt(b.x, b.y) : 0;
     $('pulseDot').style.opacity = String(0.45 + 0.55 * (0.5 - 0.5 * pz));

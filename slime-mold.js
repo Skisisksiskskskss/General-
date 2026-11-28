@@ -7,17 +7,26 @@
  * ============================================================================================
  *  A single, mass-conserving plasmodium that behaves like the real organism:
  *   - Shuttle streaming & pulsation: the body rhythmically contracts (default 2.4 s period,
- *     ~15-30 % thickness oscillation) and protoplasm sloshes back and forth through its veins.
- *     Contraction waves travel across the body (the fresh front and food act as pacemakers).
- *   - Foraging morphology: a thick, fan-shaped leading edge that advances into unexplored ground,
- *     tearing behind itself into a network of veins that converge toward the rear.
+ *     ~15-30 % thickness oscillation; bigger bodies pulse a little slower) and protoplasm
+ *     sloshes back and forth through its veins. A peristaltic contraction wave runs from the
+ *     advancing front (the pacemaker) back through the body, as in real plasmodia.
+ *   - Foraging morphology: a thick, fan-shaped leading edge that advances into unexplored ground;
+ *     behind it the sheet perforates into a lacework and tears into veins that converge toward
+ *     the rear.
  *   - Adaptive vein network (Tero-style): veins that carry flow thicken, idle ones thin and
- *     retract (from their tips inward - the body never snaps apart on its own).
- *   - Migration: the rear contracts and is drained into the front; the body keeps a persistent
- *     heading, turns toward food (chemotaxis), avoids its own slime trail (spatial memory),
- *     repellents/light, and walls. Several separate bodies fuse when they touch.
- *   - Eating & growth: food is engulfed into a thick hub, consumed over ~30 s, and turned into
- *     new protoplasm; the network links food sources with thick tubes.
+ *     retract from their tips inward; dead loops open. A thin, starving bridge eventually gives
+ *     way, so a body can split - and separate bodies fuse when they touch.
+ *   - Migration states: 'crescent' (broad exploring fan), 'lightning' (narrow, fast run toward a
+ *     strong food smell, or a spontaneous run) and 'stationary' (feeding). The rear contracts and
+ *     drains forward; the body keeps a persistent heading, turns toward food (chemotaxis), avoids
+ *     its own slime trail (spatial memory), repellents/light (strong light tears it apart) and walls.
+ *   - Eating & growth: food is engulfed into a thick hub and turned into new protoplasm over a
+ *     couple of minutes. It releases a softening signal that rides the flow and thickens the
+ *     tubes it passes through, so the network links food sources with thick tubes.
+ *   - Speed never changes behaviour: fixed 1/30 s sub-steps at any timeScale (1x .. 25x and up),
+ *     deterministic for a given seed and sequence of calls, bit-exact save/restore, and an
+ *     optional Web Worker mode (SlimeMold.threaded) that runs the same simulation off the main
+ *     thread.
  *
  * ============================================================================================
  *  QUICK START
@@ -35,7 +44,7 @@
  *   let last = performance.now();
  *   function frame(now) {
  *     const dt = Math.min(0.1, (now - last) / 1000); last = now;
- *     slime.step(dt);                 // fixed internal sub-steps (1/60 s), deterministic
+ *     slime.step(dt);                 // fixed internal sub-steps (1/30 s), deterministic
  *     particles.update(dt);
  *     ctx.clearRect(0, 0, 800, 600);
  *     slime.draw(ctx);                // draws the whole world into ctx at (0,0)-(width,height)
@@ -87,6 +96,7 @@
  *   clearRepellents()
  *  Simulation
  *   step(dt, budgetMs?)          advance dt seconds (x params.timeScale); returns sub-steps run.
+ *                                 Pass budgetMs (e.g. 10) when running fast on the main thread.
  *                                 The sim always advances in fixed 1/30 s sub-steps, so the speed
  *                                 (timeScale) never changes behaviour, only how many sub-steps run.
  *                                 Work per call is capped by params.maxSubsteps and, if given, by a
@@ -98,8 +108,9 @@
  *   flowAt(x, y)                 {x, y} streaming velocity of protoplasm, world units / s
  *   pulseAt(x, y)                contraction state -1 (relaxed) .. 1 (contracted), 0 if empty
  *   getBodies()                  [{x, y, mass, cells, area, heading:{x,y}, feeding 0..1, mode 0..1,
- *                                 state: 'crescent' | 'lightning' | 'stationary'}] per body
- *   getStats()                   {time, mass, cells, area, bodies, eaten, foods}
+ *                                 period (s), state: 'crescent' | 'lightning' | 'stationary'}] per body
+ *   getStats()                   {time, mass, cells, area, bodies, eaten, foods, stepMs (wall-clock
+ *                                 cost per sub-step), threaded}
  *   totalMass()                  total protoplasm volume
  *   rand()                       the simulation's seeded RNG in [0,1) (use it to stay deterministic)
  *   getBounds()                  {minX, minY, maxX, maxY} or null when there is no organism
@@ -108,7 +119,10 @@
  *   on(name, fn) / off(name, fn)
  *     'foodReached' {id, x, y}   first contact with a food item
  *     'foodEaten'   {id, x, y}   food item consumed (it is removed automatically)
- *     'bodies'      {count, previous}   number of separate bodies changed (split / fusion)
+ *     'bodies'      {count, previous, reason}   number of separate bodies changed. reason:
+ *                                 'split' (torn apart, by itself or by a cut) | 'fused' |
+ *                                 'spawned' | 'withered' (a starved fragment dried up) |
+ *                                 'removed' (cut away / walled over)
  *     'extinct'     {}           no protoplasm left
  *  Rendering
  *   draw(ctx, {x, y, width, height, resolution, ...style})  (browser) Canvas2D: renders the world into an
@@ -121,24 +135,49 @@
  *                                 tracer particles that ride the shuttle streaming.
  *  Persistence
  *   toJSON() / SlimeMold.fromJSON(obj)   full snapshot (JSON-safe; typed arrays as base64).
+ *   requestState() -> Promise    the same snapshot, also for a threaded simulation.
+ *  Threads (browser)
+ *   SlimeMold.threaded(options | savedState, {createWorker}?)
+ *                                 like `new SlimeMold(options)`, but the sub-steps run in a Web
+ *                                 Worker (built from this file's own source via a Blob URL - no
+ *                                 extra file, works from file://). The returned object IS a
+ *                                 SlimeMold: draw(), queries, StreamParticles and events work as
+ *                                 usual on a per-frame snapshot; mutations are forwarded; params
+ *                                 stay live. step(dt) sends the frame time and returns the
+ *                                 sub-steps the worker completed. Differences: spawn/cut/addMass
+ *                                 return undefined (addFood still returns the id), toJSON()
+ *                                 throws (use requestState()), rand() is a separate generator.
+ *                                 Falls back to a normal in-thread simulation when workers are
+ *                                 unavailable or blocked (slime.threaded tells you which).
+ *   dispose()                    stop the worker (no-op for a normal simulation).
+ *   SlimeMold.workerSource() / SlimeMold.workerHost(self)   build your own worker (bundlers).
  *
  * ============================================================================================
  *  PERFORMANCE
  * ============================================================================================
  *  Cost scales with the number of OCCUPIED cells, not the world size (apart from a few cheap
- *  full-grid passes). Typical: ~1 ms per sub-step for a 1000-cell body, ~2 ms for 2000 cells
- *  (desktop JS). At 60 sub-steps/s budget accordingly: raise cellSize for big worlds/organisms,
- *  or lower params.timeScale. Rendering cost ~ (grid cells x resolution^2).
+ *  full-grid passes): roughly 1 microsecond per occupied cell per sub-step (measured on a
+ *  2.3 GHz cloud CPU; a desktop is usually faster), i.e. ~1 ms for a 1000-cell body. Real time
+ *  needs 30 sub-steps per simulated second, so 1x costs ~3 % of a core per 1000 cells, while
+ *  25x needs 750 sub-steps/s (~0.75 s of CPU per second for 1000 cells). For high speeds use
+ *  SlimeMold.threaded() (a whole core, drawing stays at 60 fps) or step(dt, budgetMs) on the
+ *  main thread; if a machine can't keep up the organism just runs slower than requested - its
+ *  behaviour never changes. Raise cellSize for big worlds/organisms. Rendering cost ~ grid
+ *  cells x resolution^2 (draw() at resolution 2: a few ms for a 240x160 grid).
  *
  * ============================================================================================
  *  HOW THE MODEL WORKS (useful if you port it to another language/engine)
  * ============================================================================================
  *  Grid of cells, 8-neighbourhood. Per occupied cell: protoplasm volume V, tube-structure C,
  *  oscillator z = (zx, zy), age; per cell: slime S, food F, attractant A, repellent R, wall.
- *  Every sub-step (dt = 1/60 s):
- *   1. Oscillators: complex Ginzburg-Landau / Stuart-Landau units, diffusively coupled to
- *      occupied neighbours. Natural frequency is higher in the fresh fan and near food
- *      (pacemakers, as in real Physarum) and lower on repellent -> travelling contraction waves.
+ *  Every sub-step (dt = 1/30 s; slower processes run on fixed intervals of SIMULATED time, so
+ *  nothing depends on the frame rate or the speed):
+ *   1. Oscillators: Stuart-Landau units, diffusively coupled to occupied neighbours, plus a
+ *      pacemaker wave: a network-distance BFS from the body's fresh fan edges gives each cell a
+ *      phase lag 2*pi*d / (waveLength x the body's front-to-rear extent); each body keeps a
+ *      collective clock (demodulated from its oscillators) and every cell relaxes toward
+ *      clock + lag -> a coherent peristaltic wave from front to rear. The period grows with
+ *      log(body size); the rhythm is faster near food and slower on repellent.
  *   2. Capacity (inverse stiffness) of each cell:
  *        kappa = [sheet + tube + food] * exp(env) * (1 - oscAmplitude * zx)
  *      sheet = unstructured ectoplasm: large in the fresh frontal fan (strong, aligned fans win:
@@ -163,14 +202,23 @@
  *      BFS + Tarjan articulation points), so veins retract from their tips and dead loops open.
  *   7. Slime trail is deposited under the body and decays slowly; food is eaten in proportion
  *      to local volume and converted into protoplasm; attractant diffuses from food (screened
- *      Poisson, solved by SOR on a coarse grid, blocked by walls).
+ *      Poisson, solved by SOR on a coarse grid, blocked by walls) and is sensed on a log scale.
+ *   8. Food saturates the protoplasm on it with a softening agent that is carried by the flow
+ *      (conservative upwind transport) and decays; where it arrives, tubes dilate, grow faster
+ *      and contract harder - so the tubes leading to food win the Tero competition.
  *   Each connected body keeps a heading (polarity) updated from its own fan centroid,
  *   the attractant gradient and slow random turning; this breaks symmetry so a blob becomes a
- *   migrating fan + trailing network instead of an ever-growing ring.
+ *   migrating fan + trailing network instead of an ever-growing ring. Its migration mode moves
+ *   toward 'lightning' (narrow, fast front) on a strong smell gradient or a spontaneous run
+ *   (run-and-tumble), and feeding relaxes polarity and damps the fans ('stationary').
+ *   Fragments that cannot sustain themselves (no food, no growing edge, small) wither.
  * ============================================================================================
  */
 (function (root, factory) {
   const lib = factory();
+  // the factory's own source lets SlimeMold.threaded() start a Web Worker from a Blob, so it works
+  // from file:// pages and inside bundles without shipping a separate worker file
+  try { lib.SlimeMold._factorySource = String(factory); } catch (e) { /* source not available */ }
   if (typeof module === 'object' && module && module.exports) {
     module.exports = lib.SlimeMold;
     module.exports.SlimeMold = lib.SlimeMold;
@@ -279,7 +327,7 @@
     frontDriveSat: 0.15,      // drive at which claiming reaches full speed
     slimeAvoid: 1.0,          // extra aversion to entering own slime trail
     loopChecksPerStep: 8, loopCheckBudget: 160,
-    bridgeHold: 30.0,         // s a thin, tube-less bridge must starve before it may snap (body splits)
+    bridgeHold: 60.0,         // s a thin, tube-less bridge must starve before it may snap (body splits)
     minBodyCells: 12,         // fragments smaller than this with no food dry up and vanish
 
     // slime trail
@@ -333,6 +381,8 @@
   // ------------------------------------------------------------------------------------------
   // utilities
   // ------------------------------------------------------------------------------------------
+  const now = typeof performance !== 'undefined' && performance && typeof performance.now === 'function' ? () => performance.now() : () => Date.now();
+
   function rngNext(st) { // mulberry32 with explicit (serialisable) state
     st.s = (st.s + 0x6d2b79f5) | 0;
     let t = Math.imul(st.s ^ (st.s >>> 15), 1 | st.s);
@@ -620,13 +670,13 @@
       this.S = F32();                 // slime trail
       this.food = F32();
       this.Rp = F32(); this.Rt = F32(); this.R = F32(); // permanent, transient, total repellent
-      this.At = F32();                // sensed (log) attractant at fine resolution
       // scratch
       this.tmpA = F32(); this.tmpB = F32(); this.tmpC = F32(); this.tmpD = F32(); this.tmpE = F32(); this.row = F32();
       this.stamp = new Int32Array(N); this.src = new Int32Array(N); this.touchedList = new Int32Array(N);
       this.fanQ = new Int32Array(N);
       this.lastTouch = new Int32Array(N).fill(-1000);
       this.nextLoopCheck = new Int32Array(N);
+      this.isAP = new Uint8Array(N); this._apStep = -1e9; // articulation points (cached, see _openBigLoop)
       this.active = new Int32Array(N); this.nActive = 0;
       this.cmap = new Int32Array(N);
       this._edgeCap = 0; this.nEdges = 0; this._ensureEdgeCap(1024);
@@ -646,11 +696,22 @@
       this.Ac = new Float32Array(cw * ch); this.Asrc = new Float32Array(cw * ch); this.Ablock = new Uint8Array(cw * ch);
       this.coarseIdx = new Int32Array(N);
       for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) this.coarseIdx[y * W + x] = ((y / cf) | 0) * cw + ((x / cf) | 0);
+      // bilinear sampling of the coarse field at each fine cell, and a memo of the sensed value
+      // that stays valid until the coarse field changes (see _attr)
+      this.aBase = new Int32Array(N); this.aTx = new Float64Array(N); this.aTy = new Float64Array(N);
+      for (let y = 0; y < H; y++) {
+        const fy = Math.min(ch - 1.001, Math.max(0, (y + 0.5) / cf - 0.5)), iy = fy | 0;
+        for (let x = 0; x < W; x++) {
+          const fx = Math.min(cw - 1.001, Math.max(0, (x + 0.5) / cf - 0.5)), ix = fx | 0, i = y * W + x;
+          this.aBase[i] = iy * cw + ix; this.aTx[i] = fx - ix; this.aTy[i] = fy - iy;
+        }
+      }
+      this.aMemo = new Float32Array(N); this.aMemoV = new Int32Array(N); this._attrVer = 1;
 
       // update intervals in sub-steps, derived from simulated time so they don't depend on dt
       const iv = (sec) => Math.max(1, Math.round(sec / o.dt));
       this._iv = { fan: iv(1 / 15), expand: iv(1 / 15), polarity: iv(0.1), adapt: iv(0.1), env: iv(1 / 15), food: iv(1 / 6),
-        transient: iv(2 / 15), slimeDecay: iv(4 / 15), attr: iv(1 / 15), attrUp: iv(2 / 15), touch: iv(0.5), loop: iv(1 / 3) };
+        transient: iv(2 / 15), slimeDecay: iv(4 / 15), attr: iv(1 / 15), touch: iv(0.5), loop: iv(1 / 3) };
       this.bodies = [];
       this.stats = { cgIters: 0, cgRes: 0, lost: 0, eaten: 0, born: 0, died: 0 };
       this._bfsTag = 0; this._fbRef = 0; this._fbRefInv = 0;
@@ -658,7 +719,9 @@
       this._hasTransient = false;
       this._foods = new Map(); this._nextFoodId = 1;
       this._events = Object.create(null); this._queue = [];
-      this._lastBodyCount = 0; this._wasAlive = false;
+      this._lastBodyCount = 0; this._wasAlive = false; this._bodyCause = null;
+      this._perf = { stepMs: 0 }; // wall-clock cost per sub-step (not part of the simulation state)
+      this.threaded = false;
     }
 
     rand() { return rngNext(this._rng); }
@@ -687,6 +750,7 @@
         this.V[i] += v; this.Vs[i] = this.V[i]; this.P[i] = this.V[i]; this.Pprev[i] = this.V[i]; this.Ps[i] = this.V[i];
       }
       this._rebuildActive();
+      this._bodyCause = 'spawn';
       return mass;
     }
 
@@ -705,7 +769,7 @@
       const rc = Math.max(0.5, radius / this.cellSize);
       let removed = 0;
       for (const i of this._diskCells(x, y, rc, false)) if (this.occ[i]) { removed += this.V[i]; this._clearNode(i); }
-      if (removed > 0) this._rebuildActive();
+      if (removed > 0) { this._rebuildActive(); this._bodyCause = 'cut'; }
       return removed;
     }
 
@@ -713,7 +777,7 @@
     cutLine(x0, y0, x1, y1, width) {
       let removed = 0;
       for (const i of this._segmentCells(x0, y0, x1, y1, (width || this.cellSize) / this.cellSize)) if (this.occ[i]) { removed += this.V[i]; this._clearNode(i); }
-      if (removed > 0) this._rebuildActive();
+      if (removed > 0) { this._rebuildActive(); this._bodyCause = 'cut'; }
       return removed;
     }
 
@@ -817,13 +881,13 @@
       let n = 0;
       // optional wall-clock budget (ms): run as many fixed sub-steps as fit, drop the rest. Speed
       // never changes the simulation itself, only how much of it gets computed per call.
-      const budget = budgetMs > 0 ? budgetMs : 0, clock = budget && typeof performance !== 'undefined' ? performance : Date;
-      const t0 = budget ? clock.now() : 0;
+      const budget = budgetMs > 0 ? budgetMs : 0, t0 = now();
       while (this._acc >= p.dt && n < p.maxSubsteps) {
         this._substep(); this._acc -= p.dt; n++;
-        if (budget && clock.now() - t0 > budget) break;
+        if (budget && now() - t0 > budget) break;
       }
       if (this._acc > p.dt) this._acc = p.dt; // drop backlog instead of spiralling
+      if (n) { const ms = (now() - t0) / n, pf = this._perf; pf.stepMs = pf.stepMs ? 0.9 * pf.stepMs + 0.1 * ms : ms; }
       this._dispatch();
       return n;
     }
@@ -860,13 +924,14 @@
       return {
         time: this.time, mass: this.totalMass(), cells: this.nActive, area: this.nActive * this.cellSize * this.cellSize,
         bodies: this.bodies.length, eaten: this.stats.eaten, foods: this._foods.size,
+        stepMs: this._perf.stepMs, threaded: this.threaded,
       };
     }
 
     /** One entry per connected body (updated every 6 sub-steps). */
     getBodies() {
       const cs = this.cellSize;
-      return this.bodies.map((b) => ({ x: (b.cx + 0.5) * cs, y: (b.cy + 0.5) * cs, mass: b.mass, cells: b.cells, area: b.cells * cs * cs, heading: { x: b.hx, y: b.hy }, feeding: b.feeding, mode: b.mode, state: b.feeding > 0.3 ? 'stationary' : b.mode > 0.5 ? 'lightning' : 'crescent' }));
+      return this.bodies.map((b) => ({ x: (b.cx + 0.5) * cs, y: (b.cy + 0.5) * cs, mass: b.mass, cells: b.cells, area: b.cells * cs * cs, heading: { x: b.hx, y: b.hy }, feeding: b.feeding, mode: b.mode, period: b.omega ? (2 * Math.PI) / b.omega : this.p.period, state: b.feeding > 0.3 ? 'stationary' : b.mode > 0.5 ? 'lightning' : 'crescent' }));
     }
 
     getBounds() {
@@ -973,7 +1038,7 @@
         time: this.time, stepCount: this.stepCount, acc: this._acc, rng: this._rng.s,
         fbRef: this._fbRef, foodTotal: this._foodTotal, stats: Object.assign({}, this.stats),
         nextFoodId: this._nextFoodId, hasTransient: this._hasTransient, attrDirty: this._attrDirty, attrNonZero: this._attrNonZero,
-        bfsTag: this._bfsTag, bodies: this.bodies.map((b) => Object.assign({}, b)), lastBodyCount: this._lastBodyCount, wasAlive: this._wasAlive,
+        bfsTag: this._bfsTag, apStep: this._apStep, bodies: this.bodies.map((b) => Object.assign({}, b)), lastBodyCount: this._lastBodyCount, wasAlive: this._wasAlive,
         foods: Array.from(this._foods.values(), (f) => ({ id: f.id, x: f.x, y: f.y, radius: f.radius, cells: encodeArray(f.cells), n: f.cells.length, initial: f.initial, remaining: f.remaining, reached: f.reached })),
         arrays,
       };
@@ -982,12 +1047,24 @@
     static fromJSON(obj) {
       if (typeof obj === 'string') obj = JSON.parse(obj);
       const sim = new SlimeMold(obj.params);
+      sim._load(obj);
+      return sim;
+    }
+
+    /** Same as toJSON(), as a Promise (also works for a threaded simulation). */
+    requestState() { return Promise.resolve(this.toJSON()); }
+
+    /** Release resources (stops the worker of a threaded simulation; no-op otherwise). */
+    dispose() {}
+
+    _load(obj) {
+      const sim = this;
       for (const k of SlimeMold._STATE_ARRAYS) if (obj.arrays[k]) decodeInto(sim[k], obj.arrays[k]);
       sim.time = obj.time; sim.stepCount = obj.stepCount; sim._acc = obj.acc || 0; sim._rng.s = obj.rng;
       sim._fbRef = obj.fbRef; sim._fbRefInv = obj.fbRef > 1e-6 ? 1 / obj.fbRef : 0;
       sim._foodTotal = obj.foodTotal; sim.stats = Object.assign(sim.stats, obj.stats);
       sim._nextFoodId = obj.nextFoodId; sim._hasTransient = obj.hasTransient;
-      sim._attrDirty = obj.attrDirty || 0; sim._attrNonZero = !!obj.attrNonZero; sim._bfsTag = obj.bfsTag || 0;
+      sim._attrDirty = obj.attrDirty || 0; sim._attrNonZero = !!obj.attrNonZero; sim._bfsTag = obj.bfsTag || 0; sim._apStep = obj.apStep != null ? obj.apStep : -1e9;
       sim.bodies = (obj.bodies || []).map((b) => Object.assign({}, b));
       for (const f of obj.foods) {
         const cells = new Int32Array(f.n); decodeInto(cells, f.cells);
@@ -997,7 +1074,6 @@
       sim._rebuildActive();
       sim._lastBodyCount = obj.lastBodyCount != null ? obj.lastBodyCount : sim.bodies.length;
       sim._wasAlive = obj.wasAlive != null ? obj.wasAlive : sim.nActive > 0;
-      return sim;
     }
 
     // ==========================================================================================
@@ -1066,6 +1142,7 @@
           if (this.occ[i]) {
             // push the protoplasm into the surrounding body (mass conserved when possible)
             const v = this.V[i]; let wsum = 0;
+            this._bodyCause = 'cut';
             this._clearNode(i);
             for (let m = 0; m < 8; m++) { const j = i + off[m]; if (this.occ[j] && !this.wall[j]) wsum += NB_W[m]; }
             if (wsum > 0) { for (let m = 0; m < 8; m++) { const j = i + off[m]; if (this.occ[j] && !this.wall[j]) this.V[j] += v * NB_W[m] / wsum; } }
@@ -1089,11 +1166,24 @@
 
     _dispatch() {
       // body count changes / extinction
-      const bc = this.bodies.length;
-      if (bc !== this._lastBodyCount) { this._emit('bodies', { count: bc, previous: this._lastBodyCount }); this._lastBodyCount = bc; }
+      if (this.bodies.length !== this._lastBodyCount) this._bodyEvent(false);
       const alive = this.nActive > 0;
       if (this._wasAlive && !alive) this._emit('extinct', {});
       this._wasAlive = alive;
+      this._flushEvents();
+    }
+
+    // 'bodies' event when the number of separate bodies changed since the last body update
+    _bodyEvent(withered) {
+      const bc = this.bodies.length, prev = this._lastBodyCount, c = this._bodyCause;
+      this._bodyCause = null;
+      if (bc === prev) return;
+      const reason = bc > prev ? (prev === 0 || c === 'spawn' ? 'spawned' : 'split') : withered || bc === 0 && c !== 'cut' ? 'withered' : c === 'cut' ? 'removed' : 'fused';
+      this._emit('bodies', { count: bc, previous: prev, reason });
+      this._lastBodyCount = bc;
+    }
+
+    _flushEvents() {
       const q = this._queue;
       if (!q.length) return;
       this._queue = [];
@@ -1219,21 +1309,22 @@
               if (A[c] < 1e-6) A[c] = 0; else anyA = true;
             }
       this._attrNonZero = anyA;
-      if (!this._attrDirty && this.stepCount % this._iv.attrUp !== 0) return;
-      const W = this.W, At = this.At, ia0 = 1 / this.p.attractThreshold, cap = this.p.attractCap;
-      // the sensed field is only needed where the organism is or could grow next
-      const bb = this._bbox(4);
-      if (!bb) return;
-      for (let y = bb.y0; y <= bb.y1; y++) {
-        const fy = Math.min(ch - 1.001, Math.max(0, (y + 0.5) / cf - 0.5)), iy = fy | 0, ty = fy - iy;
-        for (let x = bb.x0; x <= bb.x1; x++) {
-          const fx = Math.min(cw - 1.001, Math.max(0, (x + 0.5) / cf - 0.5)), ix = fx | 0, tx = fx - ix;
-          const c = iy * cw + ix;
-          const a = A[c] * (1 - tx) * (1 - ty) + A[c + 1] * tx * (1 - ty) + A[c + cw] * (1 - tx) * ty + A[c + cw + 1] * tx * ty;
-          const l = Math.log(1 + a * ia0);
-          At[y * W + x] = l < cap ? l : cap;
-        }
-      }
+      this._attrVer++; // the coarse field changed: memoised sensed values are stale
+    }
+
+    // Sensed attractant at cell i: ln(1 + A / threshold) of the coarse field, bilinearly
+    // interpolated. Computed on demand (it is only ever read in and right around the organism)
+    // and memoised until the next attractant sweep.
+    _attr(i) {
+      if (!this._attrNonZero) return 0;
+      const ver = this._attrVer;
+      if (this.aMemoV[i] === ver) return this.aMemo[i];
+      const A = this.Ac, c = this.aBase[i], tx = this.aTx[i], ty = this.aTy[i], cw = this.cw;
+      const a = A[c] * (1 - tx) * (1 - ty) + A[c + 1] * tx * (1 - ty) + A[c + cw] * (1 - tx) * ty + A[c + cw + 1] * tx * ty;
+      let l = 0;
+      if (a > 0) { l = Math.log(1 + a / this.p.attractThreshold); const cap = this.p.attractCap; if (l > cap) l = cap; }
+      this.aMemo[i] = l; this.aMemoV[i] = ver;
+      return this.aMemo[i];
     }
 
     // -------------------------------------------------------- oscillators (rhythm)
@@ -1277,7 +1368,7 @@
     // environmental quality (log-scale multiplier on capacity)
     _quality(i) {
       const p = this.p;
-      const q = p.attractStrength * this.At[i] - p.repelStrength * this.R[i] + p.substrateNoise * this.noise[i];
+      const q = p.attractStrength * this._attr(i) - p.repelStrength * this.R[i] + p.substrateNoise * this.noise[i];
       return q < -6 ? -6 : q > 6 ? 6 : q;
     }
 
@@ -1311,7 +1402,7 @@
       const p = this.p, act = this.active, n = this.nActive, occ = this.occ, off = this.off8;
       const wd = this.wd, Q = this.waveQ, Df = this.Df, food = this.food, comp = this.comp, bodies = this.bodies;
       const V = this.V, zx = this.zx, zy = this.zy, wc = this.wc, ws = this.ws, omega = this.omega;
-      const At = this.At, R = this.R, nz2 = this.noise2, icap = 1 / p.attractCap;
+      const R = this.R, nz2 = this.noise2, icap = 1 / p.attractCap;
       // seeds: fresh fan edges. Food is NOT a seed while a body has a fan: distant food hubs must keep
       // different phases, because the shuttle flow between them is what maintains their tubes.
       let head = 0, tail = 0;
@@ -1329,11 +1420,24 @@
       for (let b = 0; b < nb; b++) { const B = bodies[b]; B.maxd = -1; B.sx = 0; B.sy = 0; }
       for (let k = 0; k < n; k++) { const i = act[k], B = bodies[comp[i]]; if (wd[i] > B.maxd) B.maxd = wd[i]; }
       const twoPi = 2 * Math.PI;
+      // the phase offset depends only on (body, distance): tabulate cos/sin once per body
+      let tsize = 0;
+      for (let b = 0; b < nb; b++) { const B = bodies[b]; B.toff = tsize; if (B.maxd >= 0) tsize += B.maxd + 1; }
+      if (!this._wtab || this._wtab.length < 2 * tsize) this._wtab = new Float64Array(Math.max(512, 3 * tsize));
+      const tab = this._wtab;
+      for (let b = 0; b < nb; b++) {
+        const B = bodies[b];
+        if (B.maxd < 0) continue;
+        const den = p.waveLength * Math.max(p.waveMinLength, B.maxd);
+        for (let d = 0; d <= B.maxd; d++) { const ph = (-twoPi * d) / den, t = 2 * (B.toff + d); tab[t] = Math.cos(ph); tab[t + 1] = Math.sin(ph); }
+      }
       for (let k = 0; k < n; k++) {
         const i = act[k], B = bodies[comp[i]];
         if (B.maxd < 0) { wc[i] = 0; ws[i] = 0; continue; } // no pacemaker in this body: free running
-        const ph = (-twoPi * wd[i]) / (p.waveLength * Math.max(p.waveMinLength, B.maxd));
-        const c = Math.cos(ph), sn = Math.sin(ph);
+        const d = wd[i];
+        let c, sn;
+        if (d >= 0) { const t = 2 * (B.toff + d); c = tab[t]; sn = tab[t + 1]; }
+        else { const ph = (-twoPi * d) / (p.waveLength * Math.max(p.waveMinLength, B.maxd)); c = Math.cos(ph); sn = Math.sin(ph); }
         wc[i] = c; ws[i] = sn;
         const v = V[i];
         B.sx += v * (zx[i] * c + zy[i] * sn); B.sy += v * (zy[i] * c - zx[i] * sn); // z * e^{-i ph}
@@ -1348,7 +1452,7 @@
       // intrinsic frequency per cell: body rhythm, faster near food, slower on repellent
       for (let k = 0; k < n; k++) {
         const i = act[k];
-        omega[i] = bodies[comp[i]].omega * (1 + p.freqFront * this._fan(i) + p.freqAttract * At[i] * icap - p.freqRepel * Math.min(1, R[i]) + p.freqNoise * nz2[i]);
+        omega[i] = bodies[comp[i]].omega * (1 + p.freqFront * this._fan(i) + p.freqAttract * this._attr(i) * icap - p.freqRepel * Math.min(1, R[i]) + p.freqNoise * nz2[i]);
       }
     }
 
@@ -1397,7 +1501,7 @@
     // -------------------------------------------------------- polarity (per body heading)
     _updatePolarity(dtp) {
       const p = this.p, act = this.active, n = this.nActive, occ = this.occ, off = this.off8, W = this.W;
-      const comp = this.comp, Q = this.fanQ, V = this.V, polX = this.polX, polY = this.polY, At = this.At, food = this.food, modeA = this.mode, runA = this.runF;
+      const comp = this.comp, Q = this.fanQ, V = this.V, polX = this.polX, polY = this.polY, food = this.food, modeA = this.mode, runA = this.runF;
       for (let k = 0; k < n; k++) comp[act[k]] = -1;
       const bodies = [];
       for (let k = 0; k < n; k++) {
@@ -1408,7 +1512,7 @@
           const i = Q[head++], x = i % W, y = (i / W) | 0, v = V[i], f = this._fan(i) * v;
           m += v; mx += v * x; my += v * y; fm += f; fx += f * x; fy += f * y; ux += polX[i]; uy += polY[i]; cnt++; md += modeA[i]; rn += runA[i]; if (this.Df[i] === 0) edge++;
           if (food[i] > 0.02) onFood++;
-          if (f > 0) { gx += f * (At[i + 1] - At[i - 1]); gy += f * (At[i + W] - At[i - W]); }
+          if (f > 0) { gx += f * (this._attr(i + 1) - this._attr(i - 1)); gy += f * (this._attr(i + W) - this._attr(i - W)); }
           for (let q = 0; q < 8; q++) { const j = i + off[q]; if (occ[j] && comp[j] < 0) { comp[j] = id; Q[tail++] = j; } }
         }
         const b = { mass: m, cx: mx / (m || 1), cy: my / (m || 1), cells: cnt, hx: 0, hy: 0, feeding: Math.min(1, onFood / p.feedingCells), mode: md / cnt, run: 0, edge };
@@ -1452,6 +1556,7 @@
       }
       // Remnants that cannot sustain themselves wither: a fragment with no food and no growing edge
       // that is tiny, or small next to the main body, dries up over a second or two.
+      let withered = false;
       if (bodies.length > 1) {
         let big = 0;
         for (const b of bodies) if (b.cells > big) big = b.cells;
@@ -1468,6 +1573,7 @@
           if (V[i] < 0.5 * p.minThickness) { this.stats.lost += V[i]; this.stats.dried += V[i]; this._clearNode(i); removed = true; }
         }
         if (removed) {
+          withered = true;
           let w = 0; const remap = new Int32Array(bodies.length);
           for (let b = 0; b < bodies.length; b++) {
             const B = bodies[b];
@@ -1485,7 +1591,7 @@
       for (let k = 0; k < n2; k++) {
         const i = act[k], b = bodies[comp[i]];
         polX[i] = b.hx; polY[i] = b.hy;
-        const dx = (i % W) - b.cx, dy = ((i / W) | 0) - b.cy, dl = Math.hypot(dx, dy);
+        const dx = (i % W) - b.cx, dy = ((i / W) | 0) - b.cy, dl = Math.sqrt(dx * dx + dy * dy);
         const c = dl > 1e-6 ? (dx * b.hx + dy * b.hy) / dl : 0;
         const h = 0.5 + 0.5 * c;
         align[i] = (1 - b.P + b.P * h * h) * (1 - p.feedingFanDamp * b.feeding);
@@ -1493,6 +1599,7 @@
         modeA[i] = b.mode; this.pace[i] = b.pace; runA[i] = b.run;
       }
       this.bodies = bodies;
+      this._bodyEvent(withered);
     }
 
     // -------------------------------------------------------- capacity (inverse stiffness)
@@ -1603,28 +1710,31 @@
         bv[k] = V[i]; kap[k] = kappa[i]; diag[k] = kappa[i];
       }
       for (let e = 0; e < ne; e++) { const g = eG[e]; diag[eKA[e]] += g; diag[eKB[e]] += g; }
+      for (let k = 0; k < n; k++) diag[k] = 1 / diag[k]; // Jacobi preconditioner (inverse diagonal)
       this._matvec(x, q);
       let bb = 0, rz = 0, rr = 0;
       for (let k = 0; k < n; k++) {
-        const ri = bv[k] - q[k], zi = ri / diag[k];
+        const ri = bv[k] - q[k], zi = ri * diag[k];
         r[k] = ri; z[k] = zi; d[k] = 0; rz += ri * zi; bb += bv[k] * bv[k]; rr += ri * ri;
       }
       const tol2 = this.p.cgTol * this.p.cgTol * bb;
       let it = 0, beta = 0;
       const maxIt = this.p.cgMaxIter;
       while (rr > tol2 && it < maxIt) {
-        // d = z + beta d and q = A d in one node pass, then the edge pass
-        for (let k = 0; k < n; k++) { const dk = z[k] + beta * d[k]; d[k] = dk; q[k] = kap[k] * dk; }
-        this._edgeApply(d, q, ne, eKA, eKB, eG);
+        // d = z + beta d, q = A d (node pass + edge pass) and d.Ad = sum kap d^2 + sum g (da - db)^2
         let dq = 0;
-        for (let k = 0; k < n; k++) dq += d[k] * q[k];
+        for (let k = 0; k < n; k++) { const dk = z[k] + beta * d[k]; d[k] = dk; const qk = kap[k] * dk; q[k] = qk; dq += qk * dk; }
+        for (let e = 0; e < ne; e++) {
+          const a = eKA[e], b = eKB[e], dd = d[a] - d[b], t = eG[e] * dd;
+          q[a] += t; q[b] -= t; dq += t * dd;
+        }
         if (!(dq > 0)) break;
         const alpha = rz / dq; rr = 0; let rzn = 0;
         for (let k = 0; k < n; k++) {
           x[k] += alpha * d[k];
           const ri = r[k] - alpha * q[k];
           r[k] = ri; rr += ri * ri;
-          const zi = ri / diag[k]; z[k] = zi; rzn += ri * zi;
+          const zi = ri * diag[k]; z[k] = zi; rzn += ri * zi;
         }
         beta = rzn / rz; rz = rzn;
         it++;
@@ -1819,7 +1929,7 @@
         if (this.V[i] < 0.8 * p.minThickness) continue;
         let nw = 0;
         for (let m = 0; m < 8; m++) if (occ[i + off[m]]) nw += NB_W[m];
-        if (nw < 2.5) continue;
+        if (nw < 2.5 || nw === 6) continue; // 6 = all eight neighbours occupied: no frontier here
         for (let m = 0; m < 8; m++) {
           const j = i + off[m];
           if (occ[j] || wall[j]) continue;
@@ -1896,11 +2006,24 @@
       return false;
     }
 
-    // Big dead loops: open at most one non-articulation thin cell per step.
+    // Big dead loops: open at most one non-articulation thin cell per step. The articulation pass
+    // is rerun only when a thin candidate might be removable (it was not an articulation point at
+    // the last pass, or is newer than it) or the verdicts are older than _iv.loop. Reusing an
+    // "articulation point" verdict is safe: new cells can only make a cell removable, never the
+    // reverse, and a cell that has become removable is simply opened a little later.
     _openBigLoop(cands, nc) {
       if (nc === 0) return;
-      const V = this.V, occ = this.occ, vmin = this.p.minThickness;
-      this._articulationPoints();
+      const V = this.V, occ = this.occ, vmin = this.p.minThickness, ap = this.isAP, sc = this.stepCount;
+      let need = sc - this._apStep >= this._iv.loop;
+      if (!need) {
+        const born = (sc - this._apStep + 0.5) * this.p.dt, age = this.age;
+        for (let c = 0; c < nc && !need; c++) {
+          const i = cands[c];
+          if (occ[i] && (this.Vs[i] < vmin || V[i] < 0.4 * vmin) && (!ap[i] || age[i] < born)) need = true;
+        }
+      }
+      if (!need) return;
+      this._articulationPoints(); this._apStep = sc;
       let best = -1, bv = 1e9;
       for (let c = 0; c < nc; c++) {
         const i = cands[c];
@@ -1922,7 +2045,7 @@
       const act = this.active, n = this.nActive, occ = this.occ, off = this.off8, N = this.N;
       if (!this.tDisc) {
         this.tDisc = new Int32Array(N); this.tLow = new Int32Array(N); this.tPar = new Int32Array(N);
-        this.tNext = new Uint8Array(N); this.tKids = new Int32Array(N); this.isAP = new Uint8Array(N); this.tStack = new Int32Array(N);
+        this.tNext = new Uint8Array(N); this.tKids = new Int32Array(N); this.tStack = new Int32Array(N);
       }
       const disc = this.tDisc, low = this.tLow, par = this.tPar, nxt = this.tNext, kids = this.tKids, ap = this.isAP, st = this.tStack;
       for (let k = 0; k < n; k++) { const i = act[k]; disc[i] = 0; ap[i] = 0; }
@@ -2015,10 +2138,296 @@
 
   // arrays that make up the full simulation state (for toJSON / fromJSON)
   SlimeMold._STATE_ARRAYS = ['occ', 'V', 'Vs', 'C', 'age', 'zx', 'zy', 'P', 'Ps', 'jx', 'jy', 'jxA', 'jyA', 'txx', 'tyy', 'txy',
-    'prog', 'Df', 'Fb', 'polX', 'polY', 'align', 'rear', 'comp', 'wall', 'S', 'food', 'Rp', 'Rt', 'R', 'At', 'Ac', 'Asrc',
-    'envF', 'staleS', 'staleT', 'lastTouch', 'nextLoopCheck', 'wd', 'wc', 'ws', 'omega', 'thinT', 'X', 'Pprev', 'mode', 'pace', 'runF'];
+    'prog', 'Df', 'Fb', 'polX', 'polY', 'align', 'rear', 'comp', 'wall', 'S', 'food', 'Rp', 'Rt', 'R', 'Ac', 'Asrc',
+    'envF', 'staleS', 'staleT', 'lastTouch', 'nextLoopCheck', 'wd', 'wc', 'ws', 'omega', 'thinT', 'X', 'Pprev', 'mode', 'pace', 'runF', 'isAP'];
   SlimeMold.DEFAULTS = DEFAULTS;
   SlimeMold.RENDER_DEFAULTS = RENDER_DEFAULTS;
+
+  // ==========================================================================================
+  // Threaded mode. SlimeMold.threaded(options) runs the sub-steps in a Web Worker; the object you
+  // get back is a MIRROR: a normal SlimeMold whose fields are refreshed from a snapshot the
+  // worker sends once per frame. Drawing, queries, StreamParticles and events work unchanged on
+  // the main thread while the simulation runs in parallel; mutations are forwarded to the worker.
+  // The simulation itself is the same code with the same fixed sub-steps, so it behaves exactly
+  // like a local one - it just gets a whole CPU core (that is what makes 25x speed possible).
+  // ==========================================================================================
+  const SNAP_F32 = ['V', 'Vs', 'C', 'age', 'zx', 'food', 'S', 'jx', 'jy'];
+  const SNAP_U8 = ['occ', 'Df'];
+  const FORWARDED = ['spawn', 'addMass', 'cut', 'cutLine', 'addFood', 'removeFood', 'addWallRect', 'removeWallRect',
+    'addWallCircle', 'removeWallCircle', 'addWallLine', 'clearWalls', 'addRepellent', 'poke', 'clearRepellents'];
+  const WALL_CALLS = { addWallRect: 1, removeWallRect: 1, addWallCircle: 1, removeWallCircle: 1, addWallLine: 1, clearWalls: 1 };
+  const REPEL_CALLS = { addRepellent: 1, poke: 1, clearRepellents: 1 };
+  const EVENT_NAMES = ['foodReached', 'foodEaten', 'bodies', 'extinct'];
+  const EMPTY_I32 = new Int32Array(0);
+
+  function snapBuffers(s) {
+    const t = [s.active.buffer];
+    for (const k of SNAP_F32) t.push(s[k].buffer);
+    for (const k of SNAP_U8) t.push(s[k].buffer);
+    return t;
+  }
+
+  // Runs inside the worker: hosts one simulation and serves the mirror protocol.
+  function workerHost(scope) {
+    let sim = null, debt = 0, want = false, dirty = true, scheduled = false, steps = 0, stepMs = 0;
+    let wallVer = 0, sentWall = -1, repVer = 0, sentRep = -1, rTransient = false;
+    const events = [], pool = [];
+    let kick;
+    if (typeof MessageChannel !== 'undefined') {
+      const ch = new MessageChannel(); // yields to incoming messages without setTimeout's 4 ms clamp
+      ch.port1.onmessage = tick;
+      if (ch.port1.unref) ch.port1.unref(); // Node: don't keep the process alive
+      kick = () => ch.port2.postMessage(0);
+    } else kick = () => setTimeout(tick, 0);
+    const schedule = () => { if (!scheduled) { scheduled = true; kick(); } };
+
+    scope.onmessage = (e) => {
+      const m = e.data;
+      if (m.t === 'init') {
+        sim = m.state ? SlimeMold.fromJSON(m.state) : new SlimeMold(m.options);
+        sim.p.timeScale = 1; // the mirror scales time; here one step(dt) call is one sub-step
+        for (const name of EVENT_NAMES) sim.on(name, (d) => events.push(name, d));
+        scope.postMessage({ t: 'ready' });
+      } else if (!sim) {
+        return;
+      } else if (m.t === 'call') {
+        if (m.id) sim._nextFoodId = m.id; // food ids are allocated by the mirror
+        sim[m.name].apply(sim, m.args);
+        dirty = true;
+        if (WALL_CALLS[m.name]) wallVer++;
+        if (REPEL_CALLS[m.name]) repVer++;
+      } else if (m.t === 'param') {
+        if (m.k !== 'timeScale') sim.p[m.k] = m.v;
+      } else if (m.t === 'frame') {
+        if (m.ret) pool.push(m.ret);
+        // owe at most ~2 frames of simulated time: if this core can't keep up, the organism runs
+        // slower than requested instead of lagging further and further behind the display
+        debt = Math.min(debt + m.dt, Math.max(2 * m.dt, 2 * sim.p.dt));
+        want = true;
+      } else if (m.t === 'state') {
+        scope.postMessage({ t: 'state', id: m.id, state: sim.toJSON() });
+      }
+      schedule();
+    };
+
+    function tick() {
+      scheduled = false;
+      if (!sim) return;
+      const dt = sim.p.dt, t0 = now();
+      let n = 0;
+      while (debt >= dt) {
+        sim.step(dt); debt -= dt; n++;
+        if (now() - t0 > 8) break; // let new messages (and snapshot requests) in
+      }
+      if (n) { dirty = true; steps += n; const ms = (now() - t0) / n; stepMs = stepMs ? 0.9 * stepMs + 0.1 * ms : ms; }
+      if (want && dirty) send();
+      if (debt >= dt) schedule();
+    }
+
+    function send() {
+      const N = sim.N, n = sim.nActive;
+      let s = pool.pop();
+      if (!s || s.V.length !== N) {
+        s = { active: new Int32Array(N) };
+        for (const k of SNAP_F32) s[k] = new Float32Array(N);
+        for (const k of SNAP_U8) s[k] = new Uint8Array(N);
+      }
+      for (const k of SNAP_F32) s[k].set(sim[k]);
+      for (const k of SNAP_U8) s[k].set(sim[k]);
+      s.active.set(sim.active.subarray(0, n));
+      const transfer = snapBuffers(s);
+      let wall = null, R = null;
+      if (wallVer !== sentWall) { wall = sim.wall.slice(); transfer.push(wall.buffer); sentWall = wallVer; }
+      if (repVer !== sentRep || sim._hasTransient || rTransient) { R = sim.R.slice(); transfer.push(R.buffer); sentRep = repVer; rTransient = sim._hasTransient; }
+      const foods = [];
+      for (const f of sim._foods.values()) foods.push({ id: f.id, x: f.x, y: f.y, radius: f.radius, initial: f.initial, remaining: f.remaining, reached: f.reached });
+      scope.postMessage({
+        t: 'snap', s, nActive: n, bb: sim._bb, time: sim.time, stepCount: sim.stepCount, steps, stepMs,
+        bodies: sim.bodies, stats: sim.stats, foods, lastBodyCount: sim._lastBodyCount, wasAlive: sim._wasAlive,
+        wall, R, events: events.splice(0, events.length),
+      }, transfer);
+      steps = 0; want = false; dirty = false;
+    }
+  }
+
+  class ThreadedSlimeMold extends SlimeMold {
+    constructor(options, worker, state, url) {
+      super(state ? state.params : options);
+      const target = this.p;
+      this._worker = worker; this._url = url || null;
+      this.threaded = true; this._ready = false; this._local = false;
+      this._log = []; this._state = state || null;
+      this._snap = null; this._ret = null; this._asked = false; this._stepsSince = 0;
+      this._reqs = new Map(); this._reqId = 0;
+      // params stay live: writes are forwarded (timeScale is applied here, on the mirror)
+      this.params = new Proxy(target, {
+        set: (t, k, v) => { t[k] = v; if (k !== 'timeScale' && !this._local) this._send({ t: 'param', k, v }); return true; },
+      });
+      worker.onmessage = (e) => this._onMessage(e.data);
+      worker.onerror = (e) => {
+        if (this._ready) return;
+        if (e && e.preventDefault) e.preventDefault();
+        this._fallback();
+      };
+      // a worker that never answers (blocked by the page's security policy...) -> run locally
+      this._timer = setTimeout(() => { if (!this._ready) this._fallback(); }, 4000);
+      this._send({ t: 'init', options: state ? null : options, state: state || null });
+    }
+
+    _send(msg, transfer) {
+      if (this._log) this._log.push(msg);
+      try { this._worker.postMessage(msg, transfer || []); }
+      catch (err) { if (!this._ready) this._fallback(); else throw err; }
+    }
+
+    _onMessage(m) {
+      if (this._local) return;
+      if (m.t === 'ready') {
+        this._ready = true; this._log = null; this._state = null; clearTimeout(this._timer);
+        if (this._url && typeof URL !== 'undefined') URL.revokeObjectURL(this._url);
+      } else if (m.t === 'snap') {
+        const old = this._snap;
+        if (old) { // the previous one was never drawn: keep its events, step count and rare fields
+          m.events = old.events.concat(m.events); m.steps += old.steps;
+          if (!m.wall) m.wall = old.wall;
+          if (!m.R) m.R = old.R;
+          if (!this._ret) this._ret = old.s;
+        }
+        this._snap = m;
+      } else if (m.t === 'state') {
+        const r = this._reqs.get(m.id);
+        if (r) { this._reqs.delete(m.id); r(m.state); }
+      }
+    }
+
+    // apply the latest snapshot to the mirror's fields
+    _pull() {
+      const m = this._snap;
+      if (!m) return;
+      this._snap = null;
+      const s = m.s;
+      for (const k of SNAP_F32) this[k].set(s[k]);
+      for (const k of SNAP_U8) this[k].set(s[k]);
+      this.active.set(s.active.subarray(0, m.nActive));
+      this.nActive = m.nActive; this._bb = m.bb;
+      if (m.wall) this.wall.set(m.wall);
+      if (m.R) this.R.set(m.R);
+      this.time = m.time; this.stepCount = m.stepCount; this.bodies = m.bodies;
+      Object.assign(this.stats, m.stats);
+      this._perf.stepMs = m.stepMs;
+      this._foods = new Map(m.foods.map((f) => [f.id, Object.assign(f, { cells: EMPTY_I32 })]));
+      this._lastBodyCount = m.lastBodyCount; this._wasAlive = m.wasAlive;
+      for (let k = 0; k < m.events.length; k++) this._queue.push(m.events[k]);
+      this._stepsSince += m.steps;
+      if (!this._ret) this._ret = s;
+      this._asked = false;
+    }
+
+    // ask for the next snapshot, handing the last one's buffers back for reuse
+    _frame(dt) {
+      const ret = this._ret;
+      this._ret = null;
+      this._send({ t: 'frame', dt, ret }, ret ? snapBuffers(ret) : null);
+      this._asked = true;
+    }
+
+    _fallback() {
+      if (this._local) return;
+      this._local = true; this.threaded = false; clearTimeout(this._timer);
+      try { this._worker.terminate(); } catch (e) { /* already gone */ }
+      if (this._url && typeof URL !== 'undefined') URL.revokeObjectURL(this._url);
+      this.params = this.p;
+      const log = this._log || [];
+      this._log = null; this._snap = null; this._ret = null;
+      if (this._state) this._load(this._state);
+      this._state = null;
+      // replay everything that was meant for the worker, in order
+      for (const m of log) {
+        if (m.t === 'call') { if (m.id) this._nextFoodId = m.id; SlimeMold.prototype[m.name].apply(this, m.args); }
+        else if (m.t === 'frame' && m.dt > 0) {
+          const ts = this.p.timeScale; this.p.timeScale = 1;
+          SlimeMold.prototype.step.call(this, m.dt);
+          this.p.timeScale = ts;
+        }
+      }
+    }
+
+    step(dt, budgetMs) {
+      if (this._local) return super.step(dt, budgetMs);
+      this._pull();
+      this._frame(Math.max(0, dt || 0) * this.p.timeScale);
+      this._flushEvents();
+      const n = this._stepsSince;
+      this._stepsSince = 0;
+      return n;
+    }
+
+    renderToImageData(target, opts) {
+      if (!this._local) { this._pull(); if (!this._asked) this._frame(0); }
+      return super.renderToImageData(target, opts);
+    }
+
+    toJSON() {
+      if (this._local) return super.toJSON();
+      throw new Error('SlimeMold: this simulation runs in a worker - use `await slime.requestState()` to save it');
+    }
+
+    requestState() {
+      if (this._local) return Promise.resolve(super.toJSON());
+      return new Promise((resolve) => {
+        const id = ++this._reqId;
+        this._reqs.set(id, resolve);
+        this._send({ t: 'state', id });
+      });
+    }
+
+    dispose() {
+      clearTimeout(this._timer);
+      if (!this._local) { try { this._worker.terminate(); } catch (e) { /* ignore */ } }
+      this._local = true; this.threaded = false;
+    }
+  }
+  for (const name of FORWARDED) {
+    ThreadedSlimeMold.prototype[name] = function () {
+      const args = Array.prototype.slice.call(arguments);
+      if (this._local) return SlimeMold.prototype[name].apply(this, args);
+      const msg = { t: 'call', name, args };
+      let ret;
+      if (name === 'addFood') { msg.id = this._nextFoodId++; ret = msg.id; }
+      else if (name === 'removeFood') ret = this._foods.has(args[0]);
+      this._send(msg);
+      return ret;
+    };
+  }
+
+  /** Source code of a worker script that serves SlimeMold.threaded() (null if unavailable). */
+  SlimeMold.workerSource = function () {
+    const src = SlimeMold._factorySource;
+    return src ? '(' + src + ')().SlimeMold.workerHost(self);\n' : null;
+  };
+  SlimeMold.workerHost = workerHost;
+  SlimeMold.ThreadedSlimeMold = ThreadedSlimeMold;
+
+  /**
+   * Create a simulation that runs in a Web Worker when possible (browser), otherwise a normal
+   * one. `options` may also be a saved state (toJSON object or string). opts.createWorker: your
+   * own () => Worker (e.g. a bundler worker that calls SlimeMold.workerHost(self)).
+   */
+  SlimeMold.threaded = function (options, opts) {
+    let state = null;
+    if (typeof options === 'string') options = JSON.parse(options);
+    if (options && options.format === 'slime-mold') state = options;
+    let worker = null, url = null;
+    try {
+      if (opts && opts.createWorker) worker = opts.createWorker();
+      else if (typeof Worker !== 'undefined' && typeof Blob !== 'undefined' && typeof URL !== 'undefined' && URL.createObjectURL) {
+        const src = SlimeMold.workerSource();
+        if (src) { url = URL.createObjectURL(new Blob([src], { type: 'text/javascript' })); worker = new Worker(url); }
+      }
+    } catch (e) { worker = null; }
+    if (!worker) return state ? SlimeMold.fromJSON(state) : new SlimeMold(options);
+    return new ThreadedSlimeMold(state ? null : options, worker, state, url);
+  };
 
   // ==========================================================================================
   // StreamParticles: tracer particles carried by the protoplasmic flow. They make the shuttle

@@ -4,7 +4,8 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const SlimeMold = require('../slime-mold.js');
 
-function run(sim, seconds) { for (let s = 0, n = Math.round(seconds * 60); s < n; s++) sim._substep(); sim._dispatch(); }
+// advance `seconds` of simulated time in fixed sub-steps, then dispatch events
+function run(sim, seconds) { for (let s = 0, n = Math.round(seconds / sim.p.dt); s < n; s++) sim._substep(); sim._dispatch(); }
 function assertFinite(sim) {
   for (let k = 0; k < sim.nActive; k++) {
     const i = sim.active[k];
@@ -35,7 +36,7 @@ test('world units map onto the grid', () => {
 test('protoplasm is conserved without food or metabolism', () => {
   const sim = new SlimeMold({ width: 480, height: 360, seed: 2 });
   sim.spawn(240, 180, { radius: 40, mass: 400 });
-  run(sim, 60);
+  run(sim, 120);
   assert.ok(Math.abs(sim.totalMass() - 400) / 400 < 1e-3, `mass drifted to ${sim.totalMass()}`);
   assertFinite(sim);
 });
@@ -44,7 +45,7 @@ test('a single body stays connected and keeps migrating', () => {
   const sim = new SlimeMold({ width: 640, height: 480, seed: 4 });
   sim.spawn(320, 240, { radius: 40, mass: 450 });
   const start = { x: 320, y: 240 };
-  run(sim, 90);
+  run(sim, 180);
   const bodies = sim.getBodies();
   assert.equal(bodies.length, 1, 'body split without being cut');
   assert.ok(dist(bodies[0], start) > 60, `body barely moved (${dist(bodies[0], start).toFixed(1)})`);
@@ -54,7 +55,7 @@ test('a single body stays connected and keeps migrating', () => {
 test('the body pulsates (thickness oscillates with the contraction rhythm)', () => {
   const sim = new SlimeMold({ width: 480, height: 360, seed: 5 });
   sim.spawn(240, 180, { radius: 40, mass: 450 });
-  run(sim, 30);
+  run(sim, 60);
   const cells = Array.from(sim.active.subarray(0, sim.nActive));
   const min = new Map(), max = new Map();
   for (let s = 0; s < Math.round(2 * sim.params.period * 60); s++) {
@@ -77,7 +78,7 @@ test('finds, reaches and eats food; mass grows; events fire', () => {
   sim.on('foodReached', (e) => seen.push(['reached', e.id]));
   sim.on('foodEaten', (e) => seen.push(['eaten', e.id]));
   let t = 0;
-  while (t < 300 && !seen.some((e) => e[0] === 'eaten')) { run(sim, 1); t += 1; } // run() dispatches events
+  while (t < 600 && !seen.some((e) => e[0] === 'eaten')) { run(sim, 2); t += 2; } // run() dispatches events
   assert.ok(seen.some((e) => e[0] === 'reached' && e[1] === id), 'food never reached');
   assert.ok(seen.some((e) => e[0] === 'eaten' && e[1] === id), 'food never fully eaten');
   assert.equal(sim.getFood(id), null, 'eaten food is removed');
@@ -91,7 +92,7 @@ test('avoids a repellent zone (light)', () => {
   sim.addRepellent(400, 200, { radius: 120, strength: 1 });
   let inside = 0, samples = 0;
   for (let k = 0; k < 120; k++) {
-    run(sim, 1);
+    run(sim, 2);
     for (let j = 0; j < sim.nActive; j++) {
       const i = sim.active[j], x = ((i % sim.W) + 0.5) * 4, y = (((i / sim.W) | 0) + 0.5) * 4;
       samples++; if (Math.hypot(x - 400, y - 200) < 80) inside++;
@@ -103,11 +104,11 @@ test('avoids a repellent zone (light)', () => {
 test('walls block growth and displaced protoplasm is conserved', () => {
   const sim = new SlimeMold({ width: 480, height: 360, seed: 8 });
   sim.spawn(240, 180, { radius: 40, mass: 400 });
-  run(sim, 5);
+  run(sim, 10);
   const before = sim.totalMass();
   sim.addWallRect(230, 100, 20, 160); // drop a wall right through the body
   assert.ok(Math.abs(sim.totalMass() - before) < 1e-3, 'wall placement destroyed protoplasm');
-  run(sim, 40);
+  run(sim, 80);
   for (let k = 0; k < sim.nActive; k++) assert.equal(sim.wall[sim.active[k]], 0, 'organism inside a wall');
   assertFinite(sim);
 });
@@ -115,14 +116,14 @@ test('walls block growth and displaced protoplasm is conserved', () => {
 test('cutting severs the body; mass removed is reported', () => {
   const sim = new SlimeMold({ width: 480, height: 360, seed: 9 });
   sim.spawn(240, 180, { radius: 60, mass: 600 });
-  run(sim, 2);
+  run(sim, 4);
   const m0 = sim.totalMass();
   const removed = sim.cutLine(240, 0, 240, 360, 12);
   assert.ok(removed > 0);
   assert.ok(Math.abs(sim.totalMass() - (m0 - removed)) < 1e-3);
-  run(sim, 1);
+  run(sim, 2);
   assert.ok(sim.getBodies().length >= 2, 'cut did not split the body');
-  run(sim, 30);
+  run(sim, 60);
   assertFinite(sim);
 });
 
@@ -131,16 +132,16 @@ test('two bodies fuse when they meet', () => {
   sim.spawn(170, 150, { radius: 30, mass: 300 });
   sim.spawn(310, 150, { radius: 30, mass: 300 });
   sim.addFood(240, 150, { radius: 16 });
-  run(sim, 1);
+  run(sim, 2);
   assert.equal(sim.getBodies().length, 2);
-  run(sim, 120);
+  run(sim, 240);
   assert.equal(sim.getBodies().length, 1, 'bodies never fused');
 });
 
 test('deterministic for identical seeds and calls', () => {
   const make = () => { const s = new SlimeMold({ width: 400, height: 300, seed: 11 }); s.spawn(150, 150, { radius: 30 }); s.addFood(300, 120, { radius: 12 }); return s; };
   const a = make(), b = make();
-  run(a, 20); run(b, 20);
+  run(a, 40); run(b, 40);
   assert.deepEqual(Array.from(a.V), Array.from(b.V));
 });
 
@@ -148,9 +149,9 @@ test('toJSON / fromJSON restores an exact, continuing simulation', () => {
   const a = new SlimeMold({ width: 400, height: 300, seed: 12 });
   a.spawn(120, 150, { radius: 30 }); a.addFood(300, 100, { radius: 12 }); a.addWallLine(200, 180, 260, 280, 10);
   a.addRepellent(250, 220, { radius: 30 }); a.poke(120, 150, { radius: 10 });
-  run(a, 25);
+  run(a, 50);
   const b = SlimeMold.fromJSON(JSON.parse(JSON.stringify(a.toJSON())));
-  run(a, 20); run(b, 20);
+  run(a, 40); run(b, 40);
   assert.deepEqual(Array.from(b.V), Array.from(a.V));
   assert.deepEqual(b.getFoods(), a.getFoods());
 });
@@ -191,7 +192,7 @@ test('rendering produces an image of the requested size', () => {
   const sim = new SlimeMold({ width: 320, height: 240 });
   sim.spawn(160, 120, { radius: 30 });
   sim.addFood(260, 60, { radius: 12 });
-  run(sim, 3);
+  run(sim, 6);
   const img = { width: 160, height: 120, data: new Uint8ClampedArray(160 * 120 * 4) };
   sim.renderToImageData(img);
   const c = ((60 * 160) + 80) * 4; // centre pixel lies inside the body
@@ -204,7 +205,7 @@ test('rendering produces an image of the requested size', () => {
 test('queries: flow, pulse, stats, bounds, fields', () => {
   const sim = new SlimeMold({ width: 400, height: 300, seed: 13 });
   sim.spawn(200, 150, { radius: 40 });
-  run(sim, 10);
+  run(sim, 20);
   const f = sim.flowAt(200, 150);
   assert.ok(Number.isFinite(f.x) && Number.isFinite(f.y));
   const p = sim.pulseAt(200, 150);
@@ -231,9 +232,85 @@ test('stress: random interactions never produce NaN or lose protoplasm silently'
       case 4: added += sim.spawn(x, y, { radius: 12, mass: 20 }); break;
       case 5: sim.removeWallCircle(x, y, 20); break;
     }
-    run(sim, 1);
+    run(sim, 2);
     assertFinite(sim);
   }
   const expected = added - removed + sim.stats.eaten * sim.params.foodYield - sim.stats.lost;
   assert.ok(Math.abs(sim.totalMass() - expected) / expected < 2e-3, `mass ${sim.totalMass()} vs expected ${expected}`);
+});
+
+test("'bodies' events say why the number of bodies changed", () => {
+  const sim = new SlimeMold({ width: 480, height: 300, seed: 3 });
+  const ev = [];
+  sim.on('bodies', (e) => ev.push(e.reason));
+  sim.spawn(240, 150, { radius: 48, mass: 600 });
+  run(sim, 1);
+  sim.cutLine(240, 20, 240, 280, 24); // sever it into two halves
+  run(sim, 1);
+  sim.spawn(60, 60, { radius: 24, mass: 120 }); // a separate new blob
+  run(sim, 1);
+  assert.deepEqual(ev.slice(0, 3), ['spawned', 'split', 'spawned']);
+});
+
+// ------------------------------------------------------------------ threaded mode (worker mirror)
+const { MessageChannel } = require('node:worker_threads');
+// in-process stand-in for a Web Worker: the real worker host on the far end of a message channel
+function fakeWorker() {
+  const ch = new MessageChannel();
+  SlimeMold.workerHost({ postMessage: (m, t) => ch.port2.postMessage(m, t), set onmessage(fn) { ch.port2.onmessage = fn; } });
+  return {
+    postMessage: (m, t) => ch.port1.postMessage(m, t),
+    set onmessage(fn) { ch.port1.onmessage = fn; },
+    set onerror(fn) { /* never fails */ },
+    terminate() { ch.port1.close(); ch.port2.close(); },
+  };
+}
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+test('threaded mode mirrors a local simulation exactly (fields, events, saved state)', async () => {
+  const opts = { width: 400, height: 300, seed: 11 };
+  const local = new SlimeMold(opts);
+  const thr = SlimeMold.threaded(opts, { createWorker: fakeWorker });
+  assert.equal(thr.threaded, true);
+  const evL = [], evT = [];
+  for (const [s, ev] of [[local, evL], [thr, evT]]) {
+    s.spawn(150, 150, { radius: 30 });
+    assert.equal(s.addFood(260, 110, { radius: 12 }), 1);
+    s.addWallRect(220, 200, 60, 10);
+    for (const n of ['foodReached', 'foodEaten', 'bodies', 'extinct']) s.on(n, (d) => ev.push([n, d]));
+  }
+  thr.params.timeScale = 10; // 10x: the worker runs ~5 sub-steps per 1/60 s frame
+  while (thr.stepCount < 600) { thr.step(1 / 60); await sleep(1); }
+  thr.params.timeScale = 1;
+  for (let k = 0; k < 10; k++) { thr.step(0); await sleep(10); } // let the last snapshot arrive
+  while (local.stepCount < thr.stepCount) local.step(local.p.dt);
+  assert.equal(local.stepCount, thr.stepCount);
+  for (const k of ['V', 'zx', 'C', 'S', 'food', 'occ', 'Df', 'jx', 'jy']) assert.deepEqual(thr[k], local[k], `field ${k} differs`);
+  assert.deepEqual(evT, evL);
+  assert.ok(evL.some((e) => e[0] === 'foodReached'), 'the scenario should reach the food');
+  assert.equal(thr.getStats().mass, local.getStats().mass);
+  assert.deepEqual(thr.getBodies(), local.getBodies());
+  assert.equal(thr.isWall(230, 205), true);
+  const saved = await thr.requestState();
+  assert.deepEqual(SlimeMold.fromJSON(saved).V, local.V);
+  assert.throws(() => thr.toJSON(), /requestState/);
+  thr.dispose();
+});
+
+test('threaded mode falls back to a local simulation when the worker cannot start', async () => {
+  const opts = { width: 320, height: 240, seed: 5 };
+  const local = new SlimeMold(opts);
+  const broken = { postMessage() {}, set onmessage(fn) {}, set onerror(fn) { setTimeout(() => fn({}), 0); }, terminate() {} };
+  const thr = SlimeMold.threaded(opts, { createWorker: () => broken });
+  for (const s of [local, thr]) { s.spawn(160, 120, { radius: 24 }); s.addFood(260, 60, { radius: 10 }); s.step(1 / 30); }
+  await sleep(20);
+  assert.equal(thr.threaded, false);
+  for (let k = 0; k < 300; k++) { local.step(1 / 30); thr.step(1 / 30); }
+  assert.equal(thr.stepCount, local.stepCount);
+  assert.deepEqual(thr.V, local.V);
+  thr.dispose();
+  // without any Worker support (plain Node) threaded() is just a normal simulation
+  const plain = SlimeMold.threaded(opts);
+  assert.equal(plain.threaded, false);
+  assert.ok(plain instanceof SlimeMold);
 });
