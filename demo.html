@@ -9,8 +9,8 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=Space+Grotesk:wght@500;600&display=swap">
 <style>
-  /* Layout: one-screen lab bench. The agar plate (canvas) fills the bench; a tool rail and an
-     instrument readout sit above it and wrap on narrow screens. Single dark look by design. */
+  /* Layout: one-screen lab bench. The agar plate (canvas) fills the bench; two tool rails and an
+     instrument readout sit around it and wrap on narrow screens. Single dark look by design. */
   :root {
     --bench: #100e0b;
     --agar: #16130f;
@@ -20,6 +20,7 @@
     --muted: #9b907a;
     --plasmodium: #f5c21b;
     --plasmodium-ink: #1a1405;
+    --crust: #b0662a;
     --font-display: "Space Grotesk", "Segoe UI", system-ui, sans-serif;
     --font-data: "IBM Plex Mono", ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
     --font-body: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
@@ -31,7 +32,7 @@
     display: flex; flex-direction: column; overflow: hidden;
     padding-left: max(16px, env(safe-area-inset-left, 0px));
     padding-right: max(16px, env(safe-area-inset-right, 0px));
-    padding-block: 12px; box-sizing: border-box; gap: 10px;
+    padding-block: 12px; box-sizing: border-box; gap: 8px;
   }
   header { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 18px; }
   h1 { font: 600 18px/1.1 var(--font-display); letter-spacing: 0.01em; margin: 0; text-wrap: balance; }
@@ -39,65 +40,110 @@
   .sub { color: var(--muted); font-size: 12.5px; }
   .rail { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
   .rail .sep { width: 1px; height: 22px; background: var(--line); margin: 0 4px; }
+  .group { font: 500 10.5px/1 var(--font-data); color: var(--muted); text-transform: uppercase; letter-spacing: 0.08em; margin-right: 2px; }
   button, select {
     font: 500 12.5px/1 var(--font-body); color: var(--text); background: var(--panel);
     border: 1px solid var(--line); border-radius: 6px; padding: 7px 10px; cursor: pointer;
   }
+  select { padding: 6px 8px; }
   button:hover, select:hover { border-color: #5a4d39; }
   button:focus-visible, select:focus-visible { outline: 2px solid var(--plasmodium); outline-offset: 1px; }
   button[aria-pressed="true"] { background: var(--plasmodium); color: var(--plasmodium-ink); border-color: var(--plasmodium); }
   button kbd { font: 500 10.5px var(--font-data); opacity: 0.55; margin-left: 5px; }
-  .plate {
-    position: relative; flex: 1; min-height: 0; display: flex; align-items: center; justify-content: center;
-  }
+  label.field { display: inline-flex; align-items: center; gap: 6px; color: var(--muted); font-size: 12px; }
+  .plate { position: relative; flex: 1; min-height: 0; display: flex; align-items: center; justify-content: center; }
   canvas {
     display: block; border-radius: 10px; background: var(--agar); touch-action: none;
     box-shadow: 0 0 0 1px var(--line), 0 18px 50px rgba(0, 0, 0, 0.45); cursor: crosshair;
     max-width: 100%;
   }
   .readout {
-    display: flex; flex-wrap: wrap; gap: 4px 16px; font: 12px/1.3 var(--font-data); color: var(--muted);
+    display: flex; flex-wrap: wrap; align-items: center; gap: 4px 16px; font: 12px/1.3 var(--font-data); color: var(--muted);
     font-variant-numeric: tabular-nums;
   }
   .readout b { color: var(--text); font-weight: 500; }
+  .readout b.dormant { color: var(--crust); }
   .pulse-dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: var(--plasmodium); vertical-align: 0; margin-right: 5px; }
+  .meter { display: inline-block; width: 56px; height: 7px; border-radius: 4px; background: var(--line); vertical-align: 0; margin: 0 5px; overflow: hidden; }
+  .meter i { display: block; height: 100%; width: 100%; background: var(--plasmodium); border-radius: 4px; transition: width 0.3s; }
   .legend { color: var(--muted); font-size: 12px; display: flex; flex-wrap: wrap; gap: 4px 14px; }
   .legend i { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 5px; vertical-align: -1px; }
   .toasts { position: absolute; right: 12px; bottom: 12px; display: flex; flex-direction: column; gap: 6px; align-items: flex-end; pointer-events: none; }
-  .toast { font: 12px var(--font-data); background: rgba(28, 24, 19, 0.92); border: 1px solid var(--line); border-radius: 6px; padding: 6px 9px; transition: opacity 0.6s; }
+  .toast { font: 12px var(--font-data); background: rgba(28, 24, 19, 0.92); border: 1px solid var(--line); border-radius: 6px; padding: 6px 9px; transition: opacity 0.6s; max-width: 320px; }
   .paused-tag { position: absolute; left: 50%; top: 14px; transform: translateX(-50%); font: 500 12px var(--font-data); background: rgba(28, 24, 19, 0.92); border: 1px solid var(--line); border-radius: 6px; padding: 5px 10px; }
-  @media (max-width: 640px) { .sub, .legend { display: none; } button kbd { display: none; } }
-  @media (prefers-reduced-motion: reduce) { .toast { transition: none; } }
+  .hint { color: var(--muted); font-size: 12px; min-height: 1.45em; }
+  @media (max-width: 640px) { .sub, .legend, .hint { display: none; } button kbd { display: none; } .group { display: none; } }
+  @media (prefers-reduced-motion: reduce) { .toast, .meter i { transition: none; } }
 </style>
 </head>
 <body>
 <header>
   <h1><em>Physarum</em> plate</h1>
-  <span class="sub">A living slime mold on agar. Feed it, wall it in, shine light on it, cut it.</span>
+  <span class="sub">A living slime mold on agar. Feed it, shape its world, watch it spread veins, digest and sleep. It never dies.</span>
 </header>
 
 <div class="rail" role="toolbar" aria-label="Tools">
-  <button data-tool="food" aria-pressed="true">Oat flake<kbd>1</kbd></button>
-  <button data-tool="wall">Wall<kbd>2</kbd></button>
-  <button data-tool="erase">Erase wall<kbd>3</kbd></button>
-  <button data-tool="light">Light<kbd>4</kbd></button>
-  <button data-tool="poke">Poke<kbd>5</kbd></button>
-  <button data-tool="cut">Cut<kbd>6</kbd></button>
-  <button data-tool="spawn">Inoculate<kbd>7</kbd></button>
+  <span class="group">Feed</span>
+  <button data-tool="oat" aria-pressed="true">Oat flake<kbd>1</kbd></button>
+  <button data-tool="sugar">Sugar<kbd>2</kbd></button>
+  <button data-tool="feast">Feast<kbd>3</kbd></button>
+  <button data-tool="scent">Scent<kbd>4</kbd></button>
+  <button data-tool="pipette">Nutrients<kbd>5</kbd></button>
   <span class="sep" aria-hidden="true"></span>
+  <span class="group">Shape</span>
+  <button data-tool="wall">Wall<kbd>6</kbd></button>
+  <button data-tool="salt">Salt<kbd>7</kbd></button>
+  <button data-tool="light">Light<kbd>8</kbd></button>
+  <button data-tool="erase">Eraser<kbd>9</kbd></button>
+  <span class="sep" aria-hidden="true"></span>
+  <span class="group">Handle</span>
+  <button data-tool="poke">Poke<kbd>P</kbd></button>
+  <button data-tool="knife">Knife<kbd>K</kbd></button>
+  <button data-tool="spawn">Inoculate<kbd>I</kbd></button>
+  <label class="field" for="brush">Brush
+    <select id="brush">
+      <option value="10">Small</option>
+      <option value="18" selected>Medium</option>
+      <option value="30">Large</option>
+    </select>
+  </label>
+</div>
+
+<div class="rail" role="toolbar" aria-label="Simulation">
   <button id="pause">Pause<kbd>Space</kbd></button>
   <button id="speed" title="Simulation speed ([ and ] keys)">Speed 1×</button>
   <button id="particles" aria-pressed="true">Streaming<kbd>T</kbd></button>
-  <label class="sub" for="scene" style="display:inline">Scene</label>
-  <select id="scene">
-    <option value="forage">Foraging plate</option>
-    <option value="network">Food network</option>
-    <option value="maze">Maze</option>
-    <option value="light">Light avoidance</option>
-    <option value="open">Empty plate</option>
-  </select>
+  <span class="sep" aria-hidden="true"></span>
+  <label class="field" for="slimeSize">Slime
+    <select id="slimeSize">
+      <option value="small">Small</option>
+      <option value="medium" selected>Medium</option>
+      <option value="large">Large</option>
+      <option value="huge">Huge</option>
+    </select>
+  </label>
+  <label class="field" for="plateSize">Plate
+    <select id="plateSize">
+      <option value="small">Small</option>
+      <option value="medium" selected>Medium</option>
+      <option value="large">Large</option>
+      <option value="huge">Huge</option>
+    </select>
+  </label>
+  <label class="field" for="scene">Scene
+    <select id="scene">
+      <option value="forage">Foraging plate</option>
+      <option value="network">Food network</option>
+      <option value="maze">Maze</option>
+      <option value="light">Light avoidance</option>
+      <option value="salt">Salt barrier</option>
+      <option value="open">Empty plate</option>
+    </select>
+  </label>
   <button id="reset">Reset<kbd>R</kbd></button>
 </div>
+
+<div class="hint" id="hint" aria-live="polite"></div>
 
 <div class="plate" id="plate">
   <canvas id="c" aria-label="Simulated agar plate with a slime mold"></canvas>
@@ -110,7 +156,8 @@
   <span>mass <b id="rMass">0</b></span>
   <span>area <b id="rArea">0</b> cells</span>
   <span>bodies <b id="rBodies">0</b></span>
-  <span>eaten <b id="rEaten">0</b></span>
+  <span>digested <b id="rEaten">0</b></span>
+  <span>fed<span class="meter" aria-hidden="true"><i id="rMeter"></i></span><b id="rFed">100</b> %</span>
   <span>state <b id="rState">–</b></span>
   <span>pulse <b id="rPeriod">2.4</b> s</span>
   <span>speed <b id="rSpeed">1×</b></span>
@@ -119,172 +166,336 @@
 </div>
 <div class="legend">
   <span><i style="background:#f5c21b"></i>plasmodium (brightness waves = contractions)</span>
+  <span><i style="background:#ea920a"></i>veins</span>
   <span><i style="background:#60522a"></i>slime trail (avoided)</span>
   <span><i style="background:#dec796"></i>oat flake</span>
-  <span><i style="background:#424039"></i>wall</span>
+  <span><i style="background:#faf7ec"></i>sugar</span>
+  <span><i style="background:#d8dce0"></i>salt</span>
   <span><i style="background:#5d4a95"></i>light</span>
+  <span><i style="background:#7fc8d8"></i>scent</span>
+  <span><i style="background:#b0662a"></i>dormant crust</span>
 </div>
 
 <script src="slime-mold.js"></script>
 <script>
 (() => {
   'use strict';
-  const WORLD_W = 960, WORLD_H = 640;
+  // ------------------------------------------------------------------ settings
+  const PLATES = { small: [720, 480], medium: [960, 640], large: [1280, 854], huge: [1600, 1066] };
+  const SLIMES = { small: 250, medium: 600, large: 1200, huge: 2200 }; // protoplasm mass of the inoculum
+  const speeds = [1, 2, 5, 10, 25];
+  const TOOLS = ['oat', 'sugar', 'feast', 'scent', 'pipette', 'wall', 'salt', 'light', 'erase', 'poke', 'knife', 'spawn'];
+  const HINTS = {
+    oat: 'Oat flake: click to place a standard meal. It is smelled from afar, engulfed and digested into nutrients.',
+    sugar: 'Sugar: a small sweet drop, digested three times faster than oats.',
+    feast: 'Feast: a big pile of oats. Enough to make the slime grow a lot.',
+    scent: 'Scent: smells like food but feeds nothing; it fades within a minute. Lure the slime around.',
+    pipette: 'Nutrients: click on the slime to drip food straight into it. Wakes it from dormancy.',
+    wall: 'Wall: drag to draw. Protoplasm under a new wall is pushed aside.',
+    salt: 'Salt: drag to sprinkle. The slime avoids it and pulls back from it.',
+    light: 'Light: click to shine a lamp. It flees the light; strong light can tear it apart.',
+    erase: 'Eraser: drag to remove walls, salt, light, food and scents.',
+    poke: 'Poke: click to startle it. It flinches away for a few seconds.',
+    knife: 'Knife: drag to sever it. The pieces live on and crawl back together.',
+    spawn: 'Inoculate: click to add a new blob of slime (it fuses with others it touches).',
+  };
+
   const canvas = document.getElementById('c');
   const ctx = canvas.getContext('2d');
   const plate = document.getElementById('plate');
-  let slime, particles, lights = [];
-  let tool = 'food', paused = false, speedIdx = 0, showParticles = true;
-  const speeds = [1, 2, 5, 10, 25];
+  const $ = (id) => document.getElementById(id);
+  let slime, particles, worldW = 960, worldH = 640;
+  let lights = [], salts = [], saltLayer = null, saltDirty = true;
+  let tool = 'oat', paused = false, speedIdx = 0, showParticles = true;
 
-  // ------------------------------------------------------------------ scenes
-  // layout randomness for the scenes (kept separate from the simulation's own seeded RNG)
-  function layoutRng(seed) {
+  // layout randomness for the scenes and decorations (kept separate from the simulation's RNG)
+  function rng(seed) {
     let a = seed >>> 0;
     return () => { a = (a + 0x6d2b79f5) >>> 0; let t = a; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
   }
+  let deco = rng(12345);
+  const brushR = () => +$('brush').value;
+  const inoculumMass = () => SLIMES[$('slimeSize').value] || 600;
+  const radiusFor = (mass) => Math.sqrt(mass / (1.3 * Math.PI)) * 4; // spawn's default density
 
+  // ------------------------------------------------------------------ scenes
   function build(scene) {
     if (slime) slime.dispose();
     const seed = (Math.random() * 1e9) | 0;
+    [worldW, worldH] = PLATES[$('plateSize').value] || PLATES.medium;
     // The simulation runs in a Web Worker when the browser allows it (a whole core for the
     // sub-steps, drawing in parallel) and on this thread otherwise - same results either way.
     // The maze needs a longer-range smell so the food can be detected around the baffles.
-    slime = SlimeMold.threaded({ width: WORLD_W, height: WORLD_H, seed, attractRange: scene === 'maze' ? 100 : 40 });
-    lights = [];
-    const r = layoutRng(seed ^ 0x9e3779b9);
+    slime = SlimeMold.threaded({ width: worldW, height: worldH, seed, attractRange: scene === 'maze' ? 100 : 40 });
+    lights = []; salts = []; saltDirty = true;
+    const r = rng(seed ^ 0x9e3779b9);
+    deco = rng(seed ^ 0x51ed27);
+    const W = worldW, H = worldH, mass = inoculumMass(), rad = radiusFor(mass);
+    const spots = (n, avoidX, avoidY, minD) => {
+      const out = [];
+      for (let tries = 0; out.length < n && tries < 400; tries++) {
+        const x = 50 + r() * (W - 100), y = 50 + r() * (H - 100);
+        if (Math.hypot(x - avoidX, y - avoidY) < minD) continue;
+        if (out.some(([a, b]) => Math.hypot(a - x, b - y) < 110)) continue;
+        out.push([x, y]);
+      }
+      return out;
+    };
     if (scene === 'forage') {
-      slime.spawn(170, 330, { radius: 46 });
-      const spots = [[520, 150], [700, 420], [430, 520], [820, 170], [300, 120]];
-      for (const [x, y] of spots) slime.addFood(x + (r() - 0.5) * 40, y + (r() - 0.5) * 40, { radius: 16 });
+      const sx = Math.max(rad + 30, W * 0.16), sy = H * 0.5;
+      slime.spawn(sx, sy, { radius: rad, mass });
+      const n = Math.max(4, Math.round(5 * (W * H) / (960 * 640)));
+      for (const [x, y] of spots(n, sx, sy, rad + 120)) slime.addFood(x, y, { radius: 16 });
+      for (const [x, y] of spots(Math.max(1, Math.round(n / 3)), sx, sy, rad + 120)) slime.addFood(x, y, { radius: 8, amount: 1.6, kind: 'sugar' });
     } else if (scene === 'network') {
-      slime.spawn(480, 320, { radius: 60, mass: 1300 });
-      // nine flakes around the inoculum: it engulfs them all and links them into a network of hubs
+      // flakes around the inoculum: it engulfs them all and links them into a network of hubs
+      const cx = W / 2, cy = H / 2;
+      slime.spawn(cx, cy, { radius: rad, mass });
       for (let k = 0; k < 9; k++) {
-        const a = (k / 9) * Math.PI * 2 + r() * 0.4, d = 115 + r() * 60;
-        slime.addFood(480 + Math.cos(a) * d * 1.35, 320 + Math.sin(a) * d * 0.95, { radius: 14 });
+        const a = (k / 9) * Math.PI * 2 + r() * 0.4, d = rad + 55 + r() * 60;
+        slime.addFood(cx + Math.cos(a) * d * 1.35, cy + Math.sin(a) * d * 0.95, { radius: 14 });
       }
     } else if (scene === 'maze') {
       // two baffles make an S-shaped path to the food
-      slime.addWallRect(0, 0, WORLD_W, 40); slime.addWallRect(0, WORLD_H - 40, WORLD_W, 40);
-      slime.addWallRect(330, 40, 22, 400);
-      slime.addWallRect(610, WORLD_H - 440, 22, 400);
-      slime.spawn(150, 220, { radius: 50, mass: 700 });
-      slime.addFood(830, 470, { radius: 26, amount: 1.5 });
+      const t = 22, m = H * 0.0625;
+      slime.addWallRect(0, 0, W, m); slime.addWallRect(0, H - m, W, m);
+      slime.addWallRect(W * 0.344, m, t, H * 0.625);
+      slime.addWallRect(W * 0.635, H - m - H * 0.625, t, H * 0.625);
+      slime.spawn(W * 0.16, H * 0.34, { radius: Math.min(rad, W * 0.13), mass });
+      slime.addFood(W * 0.86, H * 0.73, { radius: 26, amount: 1.5 });
     } else if (scene === 'light') {
-      slime.spawn(170, 320, { radius: 46 });
-      addLight(480, 320, 130);
-      slime.addFood(820, 320, { radius: 20 });
+      slime.spawn(Math.max(rad + 30, W * 0.18), H / 2, { radius: rad, mass });
+      addLight(W / 2, H / 2, Math.min(W, H) * 0.2);
+      slime.addFood(W * 0.85, H / 2, { radius: 20 });
+    } else if (scene === 'salt') {
+      // a salt line with one gap between the slime and a feast
+      slime.spawn(Math.max(rad + 30, W * 0.18), H / 2, { radius: rad, mass });
+      const x = W * 0.5, gap = H * 0.62;
+      for (let y = 30; y < H - 30; y += 14) if (Math.abs(y - gap) > 46) addSalt(x + (r() - 0.5) * 10, y, 16);
+      slime.addFood(W * 0.82, H * 0.4, { radius: 30, amount: 1.3 });
     } else {
-      slime.spawn(480, 320, { radius: 46 });
+      slime.spawn(W / 2, H / 2, { radius: rad, mass });
     }
-    slime.on('foodReached', () => toast('Reached an oat flake'));
-    slime.on('foodEaten', () => toast('Oat flake consumed'));
+    slime.on('foodReached', (e) => toast(e.kind === 'sugar' ? 'Found a sugar drop' : 'Found food'));
+    slime.on('foodEaten', (e) => toast(e.kind === 'sugar' ? 'Sugar drop digested' : 'Finished digesting a flake'));
     slime.on('bodies', (e) => {
-      if (e.reason === 'split') toast(`Split into ${e.count} bodies`);
-      else if (e.reason === 'fused') toast(e.count === 1 ? 'Bodies fused into one' : `Bodies fused (${e.count} left)`);
+      if (e.reason === 'split') toast(`Split into ${e.count} pieces`);
+      else if (e.reason === 'fused') toast(e.count === 1 ? 'The pieces fused into one' : `Pieces fused (${e.count} left)`);
     });
-    slime.on('extinct', () => toast('The plasmodium is gone. Inoculate a new one (7).'));
+    slime.on('dormant', () => toast('Starving, it formed a dormant sclerotium. Feed it or drip nutrients to wake it.'));
+    slime.on('awake', () => toast('It woke up'));
     particles = new SlimeMold.StreamParticles(slime, { count: 900 });
     if (scene === 'maze' && speedIdx === 0) setSpeed(1); // the maze takes a few minutes at 1x
     slime.params.timeScale = speeds[speedIdx];
+    resize();
   }
 
   function addLight(x, y, radius) {
-    slime.addRepellent(x, y, { radius, strength: 1 });
-    lights.push({ x, y, radius });
+    const id = slime.addRepellent(x, y, { radius, strength: 1 });
+    lights.push({ id, x, y, radius });
+  }
+  function addSalt(x, y, radius) {
+    const id = slime.addRepellent(x, y, { radius: radius * 1.3, strength: 0.8 });
+    const specks = [];
+    for (let k = 0; k < Math.round(radius * 1.6); k++) {
+      const a = deco() * Math.PI * 2, d = Math.sqrt(deco()) * radius;
+      specks.push([Math.cos(a) * d, Math.sin(a) * d, 1 + deco() * 2.2, 0.5 + deco() * 0.5]);
+    }
+    salts.push({ id, x, y, radius, specks });
+    saltDirty = true;
   }
 
   // ------------------------------------------------------------------ canvas sizing
-  let scale = 1, dpr = 1;
+  let dpr = 1;
   function resize() {
     const box = plate.getBoundingClientRect();
-    const s = Math.min(box.width / WORLD_W, box.height / WORLD_H);
-    scale = Math.max(0.1, s);
+    const s = Math.max(0.1, Math.min(box.width / worldW, box.height / worldH));
     dpr = Math.min(2, window.devicePixelRatio || 1);
-    const cssW = Math.floor(WORLD_W * scale), cssH = Math.floor(WORLD_H * scale);
+    const cssW = Math.floor(worldW * s), cssH = Math.floor(worldH * s);
     canvas.style.width = cssW + 'px'; canvas.style.height = cssH + 'px';
     canvas.width = Math.floor(cssW * dpr); canvas.height = Math.floor(cssH * dpr);
+    saltDirty = true;
   }
   window.addEventListener('resize', resize);
 
   // ------------------------------------------------------------------ input
   function toWorld(ev) {
     const rect = canvas.getBoundingClientRect();
-    return { x: ((ev.clientX - rect.left) / rect.width) * WORLD_W, y: ((ev.clientY - rect.top) / rect.height) * WORLD_H };
+    return { x: ((ev.clientX - rect.left) / rect.width) * worldW, y: ((ev.clientY - rect.top) / rect.height) * worldH };
   }
-  let dragging = false, last = null;
+  let dragging = false, last = null, hover = null;
   canvas.addEventListener('pointerdown', (ev) => {
     canvas.setPointerCapture(ev.pointerId);
-    dragging = true; const p = toWorld(ev); last = p;
+    dragging = true; const p = toWorld(ev); last = p; hover = p;
     applyTool(p, p, true);
   });
   canvas.addEventListener('pointermove', (ev) => {
+    const p = toWorld(ev); hover = p;
     if (!dragging) return;
-    const p = toWorld(ev);
-    if (Math.hypot(p.x - last.x, p.y - last.y) < 6) return;
+    if (Math.hypot(p.x - last.x, p.y - last.y) < Math.max(5, brushR() * 0.45)) return;
     applyTool(last, p, false); last = p;
   });
   const endDrag = () => { dragging = false; last = null; };
   canvas.addEventListener('pointerup', endDrag);
   canvas.addEventListener('pointercancel', endDrag);
+  canvas.addEventListener('pointerleave', () => { hover = null; });
+
+  // radius of the active tool, for the cursor ring
+  function toolRadius() {
+    const b = brushR();
+    switch (tool) {
+      case 'oat': return 16; case 'sugar': return 8; case 'feast': return 34; case 'scent': return 24;
+      case 'pipette': return 26; case 'wall': return b / 2; case 'salt': return b; case 'light': return b * 3.8;
+      case 'erase': return b * 1.4; case 'poke': return 40; case 'knife': return Math.max(3, b * 0.35);
+      case 'spawn': return radiusFor(inoculumMass() * 0.4);
+    }
+    return 10;
+  }
+
+  function erase(p) {
+    const rr = brushR() * 1.4;
+    slime.removeWallCircle(p.x, p.y, rr);
+    for (const f of slime.getFoods()) if (Math.hypot(f.x - p.x, f.y - p.y) < rr + f.radius * 0.5) slime.removeFood(f.id);
+    for (const sc of slime.getScents()) if (Math.hypot(sc.x - p.x, sc.y - p.y) < rr + 10) slime.removeScent(sc.id);
+    const keepS = [];
+    for (const s of salts) { if (Math.hypot(s.x - p.x, s.y - p.y) < rr + s.radius * 0.5) { slime.removeRepellent(s.id); saltDirty = true; } else keepS.push(s); }
+    salts = keepS;
+    const keepL = [];
+    for (const L of lights) { if (Math.hypot(L.x - p.x, L.y - p.y) < rr + 20) slime.removeRepellent(L.id); else keepL.push(L); }
+    lights = keepL;
+  }
 
   function applyTool(a, b, first) {
+    const br = brushR();
     switch (tool) {
-      case 'food': if (first) slime.addFood(b.x, b.y, { radius: 16 }); break;
-      case 'wall': slime.addWallLine(a.x, a.y, b.x, b.y, 14); break;
-      case 'erase': slime.removeWallCircle(b.x, b.y, 22); break;
-      case 'light': if (first) addLight(b.x, b.y, 70); break;
+      case 'oat': if (first) slime.addFood(b.x, b.y, { radius: 16 }); break;
+      case 'sugar': if (first) slime.addFood(b.x, b.y, { radius: 8, amount: 1.6, kind: 'sugar' }); break;
+      case 'feast': if (first) slime.addFood(b.x, b.y, { radius: 34, amount: 1.3 }); break;
+      case 'scent': if (first) slime.addScent(b.x, b.y, { radius: 24, strength: 3 }); break;
+      case 'pipette':
+        if (first) {
+          if (slime.isOccupied(b.x, b.y) || slime.thicknessAt(b.x, b.y) > 0.05) { slime.feedAt(b.x, b.y, 40, 26); drips.push({ x: b.x, y: b.y, t: 0 }); }
+          else toast('Drip the nutrients onto the slime itself');
+        }
+        break;
+      case 'wall': slime.addWallLine(a.x, a.y, b.x, b.y, br); break;
+      case 'salt': addSalt(b.x, b.y, br); break;
+      case 'light': if (first) addLight(b.x, b.y, br * 3.8); break;
+      case 'erase': erase(b); break;
       case 'poke': if (first) slime.poke(b.x, b.y, { radius: 40, strength: 2 }); break;
-      case 'cut': slime.cutLine(a.x, a.y, b.x, b.y, 10); break;
-      case 'spawn': if (first) slime.spawn(b.x, b.y, { radius: 28 }); break;
+      case 'knife': slime.cutLine(a.x, a.y, b.x, b.y, Math.max(6, br * 0.7)); break;
+      case 'spawn': if (first) { const m = inoculumMass() * 0.4; slime.spawn(b.x, b.y, { radius: radiusFor(m), mass: m }); } break;
     }
   }
+  const drips = [];
 
   function setTool(t) {
     tool = t;
     for (const btn of document.querySelectorAll('[data-tool]')) btn.setAttribute('aria-pressed', String(btn.dataset.tool === t));
+    $('hint').textContent = HINTS[t] || '';
   }
   for (const btn of document.querySelectorAll('[data-tool]')) btn.addEventListener('click', () => setTool(btn.dataset.tool));
-  const pauseBtn = document.getElementById('pause'), pausedTag = document.getElementById('pausedTag');
+  const pauseBtn = $('pause'), pausedTag = $('pausedTag');
   function togglePause() { paused = !paused; pauseBtn.firstChild.textContent = paused ? 'Resume' : 'Pause'; pausedTag.hidden = !paused; }
   pauseBtn.addEventListener('click', togglePause);
-  const speedBtn = document.getElementById('speed');
+  const speedBtn = $('speed');
   function setSpeed(idx) { speedIdx = idx; if (slime) slime.params.timeScale = speeds[idx]; speedBtn.textContent = `Speed ${speeds[idx]}×`; }
   speedBtn.addEventListener('click', () => setSpeed((speedIdx + 1) % speeds.length));
-  const partBtn = document.getElementById('particles');
+  const partBtn = $('particles');
   function toggleParticles() { showParticles = !showParticles; partBtn.setAttribute('aria-pressed', String(showParticles)); }
   partBtn.addEventListener('click', toggleParticles);
-  const sceneSel = document.getElementById('scene');
-  sceneSel.addEventListener('change', () => build(sceneSel.value));
-  document.getElementById('reset').addEventListener('click', () => build(sceneSel.value));
+  const sceneSel = $('scene');
+  for (const id of ['scene', 'slimeSize', 'plateSize']) $(id).addEventListener('change', () => build(sceneSel.value));
+  $('reset').addEventListener('click', () => build(sceneSel.value));
   window.addEventListener('keydown', (ev) => {
-    if (ev.target.tagName === 'SELECT') return;
-    const tools = ['food', 'wall', 'erase', 'light', 'poke', 'cut', 'spawn'];
-    if (ev.key >= '1' && ev.key <= '7') setTool(tools[+ev.key - 1]);
+    if (ev.target.tagName === 'SELECT' || ev.ctrlKey || ev.metaKey || ev.altKey) return;
+    const k = ev.key.toLowerCase();
+    if (ev.key >= '1' && ev.key <= '9') setTool(TOOLS[+ev.key - 1]);
+    else if (k === 'p') setTool('poke');
+    else if (k === 'k') setTool('knife');
+    else if (k === 'i') setTool('spawn');
     else if (ev.key === ' ') { ev.preventDefault(); togglePause(); }
-    else if (ev.key === 'r' || ev.key === 'R') build(sceneSel.value);
-    else if (ev.key === 't' || ev.key === 'T') toggleParticles();
+    else if (k === 'r') build(sceneSel.value);
+    else if (k === 't') toggleParticles();
     else if (ev.key === ']') setSpeed(Math.min(speeds.length - 1, speedIdx + 1));
     else if (ev.key === '[') setSpeed(Math.max(0, speedIdx - 1));
   });
 
   // ------------------------------------------------------------------ toasts
-  const toasts = document.getElementById('toasts');
+  const toasts = $('toasts');
   function toast(msg) {
     if (!msg) return;
     const el = document.createElement('div'); el.className = 'toast'; el.textContent = msg;
     toasts.appendChild(el);
-    setTimeout(() => { el.style.opacity = '0'; }, 2600);
-    setTimeout(() => el.remove(), 3300);
+    setTimeout(() => { el.style.opacity = '0'; }, 3200);
+    setTimeout(() => el.remove(), 3900);
     while (toasts.children.length > 4) toasts.firstChild.remove();
+  }
+
+  // ------------------------------------------------------------------ overlays
+  function drawSalt(s) {
+    if (saltDirty || !saltLayer || saltLayer.width !== canvas.width || saltLayer.height !== canvas.height) {
+      saltLayer = saltLayer || document.createElement('canvas');
+      saltLayer.width = canvas.width; saltLayer.height = canvas.height;
+      const c2 = saltLayer.getContext('2d');
+      c2.clearRect(0, 0, saltLayer.width, saltLayer.height);
+      for (const d of salts) {
+        const g = c2.createRadialGradient(d.x * s, d.y * s, 0, d.x * s, d.y * s, d.radius * 1.3 * s);
+        g.addColorStop(0, 'rgba(225, 230, 235, 0.13)'); g.addColorStop(1, 'rgba(225, 230, 235, 0)');
+        c2.fillStyle = g; c2.beginPath(); c2.arc(d.x * s, d.y * s, d.radius * 1.3 * s, 0, Math.PI * 2); c2.fill();
+        for (const [dx, dy, size, a] of d.specks) {
+          c2.fillStyle = `rgba(236, 240, 244, ${a.toFixed(2)})`;
+          const z = size * s * 0.9;
+          c2.fillRect((d.x + dx) * s - z / 2, (d.y + dy) * s - z / 2, z, z);
+        }
+      }
+      saltDirty = false;
+    }
+    ctx.drawImage(saltLayer, 0, 0);
+  }
+
+  function drawOverlays(s, dt) {
+    // light zones: violet wash
+    for (const L of lights) {
+      const g = ctx.createRadialGradient(L.x * s, L.y * s, 0, L.x * s, L.y * s, L.radius * s);
+      g.addColorStop(0, 'rgba(132, 104, 214, 0.3)'); g.addColorStop(0.7, 'rgba(132, 104, 214, 0.12)'); g.addColorStop(1, 'rgba(132, 104, 214, 0)');
+      ctx.fillStyle = g; ctx.beginPath(); ctx.arc(L.x * s, L.y * s, L.radius * s, 0, Math.PI * 2); ctx.fill();
+    }
+    if (salts.length) drawSalt(s);
+    // scent lures: soft rings that fade with the scent
+    const now = performance.now() / 1000;
+    for (const sc of slime.getScents()) {
+      const f = Math.max(0, Math.min(1, sc.fraction));
+      for (let k = 0; k < 3; k++) {
+        const ph = (now * 0.5 + k / 3) % 1;
+        ctx.strokeStyle = `rgba(127, 200, 216, ${(0.45 * f * (1 - ph)).toFixed(3)})`;
+        ctx.lineWidth = 1.5 * dpr;
+        ctx.beginPath(); ctx.arc(sc.x * s, sc.y * s, (6 + ph * sc.radius * 1.6) * s, 0, Math.PI * 2); ctx.stroke();
+      }
+      ctx.fillStyle = `rgba(127, 200, 216, ${(0.7 * f).toFixed(3)})`;
+      ctx.beginPath(); ctx.arc(sc.x * s, sc.y * s, 3 * s, 0, Math.PI * 2); ctx.fill();
+    }
+    // nutrient drips
+    for (let k = drips.length - 1; k >= 0; k--) {
+      const d = drips[k]; d.t += dt;
+      if (d.t > 0.8) { drips.splice(k, 1); continue; }
+      ctx.strokeStyle = `rgba(255, 214, 120, ${(0.8 * (1 - d.t / 0.8)).toFixed(3)})`;
+      ctx.lineWidth = 2 * dpr;
+      ctx.beginPath(); ctx.arc(d.x * s, d.y * s, (6 + d.t * 40) * s, 0, Math.PI * 2); ctx.stroke();
+    }
+    // cursor ring for the active tool
+    if (hover) {
+      ctx.strokeStyle = 'rgba(236, 227, 204, 0.55)'; ctx.lineWidth = 1 * dpr;
+      ctx.setLineDash([4 * dpr, 4 * dpr]);
+      ctx.beginPath(); ctx.arc(hover.x * s, hover.y * s, Math.max(2, toolRadius() * s), 0, Math.PI * 2); ctx.stroke();
+      ctx.setLineDash([]);
+    }
   }
 
   // ------------------------------------------------------------------ main loop
   // The simulation always advances in fixed 1/30 s steps, so speed only changes how many steps run
-  // per frame, never what happens. Each frame the sim gets a time budget; if the machine can't keep
-  // up, the plasmodium simply runs slower than requested (the readout shows the achieved speed).
-  const $ = (id) => document.getElementById(id);
+  // per frame, never what happens. If the machine can't keep up, the plasmodium simply runs
+  // slower than requested (the readout shows the achieved speed).
   let lastT = performance.now(), fpsAcc = 0, fpsN = 0, hudT = 0, simAcc = 0, realAcc = 0, renderMs = 3;
   function frame(now) {
     const dt = Math.min(0.1, (now - lastT) / 1000); lastT = now;
@@ -295,17 +506,12 @@
       simAcc += slime.time - simT0; realAcc += dt;
       if (showParticles && speeds[speedIdx] <= 5) particles.update(dt);
     }
-    // plate
     const r0 = performance.now();
     ctx.setTransform(1, 0, 0, 1, 0, 0);
-    slime.draw(ctx, { width: canvas.width, height: canvas.height, resolution: 2 });
-    const s = canvas.width / WORLD_W;
-    // light zones: violet wash
-    for (const L of lights) {
-      const g = ctx.createRadialGradient(L.x * s, L.y * s, 0, L.x * s, L.y * s, L.radius * s);
-      g.addColorStop(0, 'rgba(132, 104, 214, 0.3)'); g.addColorStop(0.7, 'rgba(132, 104, 214, 0.12)'); g.addColorStop(1, 'rgba(132, 104, 214, 0)');
-      ctx.fillStyle = g; ctx.beginPath(); ctx.arc(L.x * s, L.y * s, L.radius * s, 0, Math.PI * 2); ctx.fill();
-    }
+    const res = Math.max(1, Math.min(2, Math.round(canvas.width / (worldW / 4)))); // ~1 texel per screen pixel
+    slime.draw(ctx, { width: canvas.width, height: canvas.height, resolution: res });
+    const s = canvas.width / worldW;
+    drawOverlays(s, dt);
     // streaming tracers only make sense at low speed (the flow reverses every half pulse)
     if (showParticles && speeds[speedIdx] <= 5) particles.draw(ctx, { scale: s });
     renderMs = 0.9 * renderMs + 0.1 * (performance.now() - r0);
@@ -319,7 +525,13 @@
       $('rArea').textContent = st.cells;
       $('rBodies').textContent = st.bodies;
       $('rEaten').textContent = st.eaten.toFixed(0);
-      $('rState').textContent = main ? main.state : '–';
+      const fed = main ? Math.round(100 * main.satiety) : 0;
+      $('rFed').textContent = fed;
+      $('rMeter').style.width = fed + '%';
+      $('rMeter').style.background = fed < 25 ? '#d8d49c' : 'var(--plasmodium)';
+      const state = main ? (main.state === 'dormant' ? 'dormant' : main.hunger > 0.75 ? `${main.state}, starving` : main.hunger > 0.45 ? `${main.state}, hungry` : main.state) : '–';
+      $('rState').textContent = state;
+      $('rState').className = main && main.state === 'dormant' ? 'dormant' : '';
       $('rPeriod').textContent = main && main.period ? main.period.toFixed(1) : slime.params.period.toFixed(1);
       const want = speeds[speedIdx], got = realAcc > 0 ? simAcc / realAcc : 0;
       $('rSpeed').textContent = paused ? 'paused' : got < want * 0.93 ? `${want}× (running ${got.toFixed(1)}×)` : `${want}×`;
@@ -335,8 +547,8 @@
     requestAnimationFrame(frame);
   }
 
+  setTool('oat');
   build('forage');
-  resize();
   requestAnimationFrame(frame);
 })();
 </script>

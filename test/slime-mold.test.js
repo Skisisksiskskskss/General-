@@ -13,6 +13,9 @@ function assertFinite(sim) {
   }
 }
 const dist = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
+// protoplasm + nutrients the simulation should hold, given what went in and out
+const living = (sim) => sim.totalMass() + sim.totalNutrients();
+const expectedLiving = (sim, start) => start + sim.params.foodYield * sim.stats.eaten - sim.stats.upkeep - sim.stats.burned - sim.stats.lost;
 
 test('exports work for CommonJS and globalThis', () => {
   assert.equal(typeof SlimeMold, 'function');
@@ -33,11 +36,19 @@ test('world units map onto the grid', () => {
   assert.ok(!sim.isOccupied(20, 20));
 });
 
-test('protoplasm is conserved without food or metabolism', () => {
+test('protoplasm and nutrients are conserved: only digestion, upkeep and starvation change them', () => {
   const sim = new SlimeMold({ width: 480, height: 360, seed: 2 });
   sim.spawn(240, 180, { radius: 40, mass: 400 });
+  const start = living(sim);
+  assert.ok(Math.abs(start - 400 * (1 + sim.params.nutrientReserve)) < 1e-3, 'spawned protoplasm comes with a full reserve');
   run(sim, 120);
-  assert.ok(Math.abs(sim.totalMass() - 400) / 400 < 1e-3, `mass drifted to ${sim.totalMass()}`);
+  assert.ok(Math.abs(sim.totalMass() - 400) / 400 < 1e-3, `protoplasm changed while the reserve lasted (${sim.totalMass()})`);
+  assert.ok(Math.abs(living(sim) - expectedLiving(sim, start)) < 1e-2, 'nutrient bookkeeping drifted');
+  // without upkeep nothing changes at all
+  const still = new SlimeMold({ width: 480, height: 360, seed: 2, upkeep: 0 });
+  still.spawn(240, 180, { radius: 40, mass: 400 });
+  run(still, 120);
+  assert.ok(Math.abs(still.totalMass() - 400) / 400 < 1e-3, `mass drifted to ${still.totalMass()}`);
   assertFinite(sim);
 });
 
@@ -82,7 +93,8 @@ test('finds, reaches and eats food; mass grows; events fire', () => {
   assert.ok(seen.some((e) => e[0] === 'reached' && e[1] === id), 'food never reached');
   assert.ok(seen.some((e) => e[0] === 'eaten' && e[1] === id), 'food never fully eaten');
   assert.equal(sim.getFood(id), null, 'eaten food is removed');
-  assert.ok(sim.totalMass() > 450 + 0.8 * sim.stats.eaten * sim.params.foodYield - 1, 'eaten food did not become protoplasm');
+  assert.ok(sim.stats.grown > 0 && sim.totalMass() > 450, 'digested food did not become new protoplasm');
+  assert.ok(Math.abs(living(sim) - expectedLiving(sim, 450 * (1 + sim.params.nutrientReserve))) < 0.05, 'digestion bookkeeping drifted');
   assertFinite(sim);
 });
 
@@ -113,16 +125,19 @@ test('walls block growth and displaced protoplasm is conserved', () => {
   assertFinite(sim);
 });
 
-test('cutting severs the body; mass removed is reported', () => {
+test('cutting severs the body without killing it (or destroys protoplasm on request)', () => {
   const sim = new SlimeMold({ width: 480, height: 360, seed: 9 });
   sim.spawn(240, 180, { radius: 60, mass: 600 });
   run(sim, 4);
   const m0 = sim.totalMass();
-  const removed = sim.cutLine(240, 0, 240, 360, 12);
-  assert.ok(removed > 0);
-  assert.ok(Math.abs(sim.totalMass() - (m0 - removed)) < 1e-3);
+  assert.equal(sim.cutLine(240, 0, 240, 360, 12), 0, 'an immortal slime loses nothing to the knife');
+  assert.ok(Math.abs(sim.totalMass() - m0) < 1e-3, 'severed protoplasm must be pushed aside, not lost');
   run(sim, 2);
   assert.ok(sim.getBodies().length >= 2, 'cut did not split the body');
+  const m1 = sim.totalMass();
+  const removed = sim.cut(150, 180, 20, { destroy: true });
+  assert.ok(removed > 0);
+  assert.ok(Math.abs(sim.totalMass() - (m1 - removed)) < 1e-3);
   run(sim, 60);
   assertFinite(sim);
 });
@@ -235,8 +250,9 @@ test('stress: random interactions never produce NaN or lose protoplasm silently'
     run(sim, 2);
     assertFinite(sim);
   }
-  const expected = added - removed + sim.stats.eaten * sim.params.foodYield - sim.stats.lost;
-  assert.ok(Math.abs(sim.totalMass() - expected) / expected < 2e-3, `mass ${sim.totalMass()} vs expected ${expected}`);
+  const expected = expectedLiving(sim, added * (1 + sim.params.nutrientReserve) - removed);
+  assert.equal(removed, 0, 'the knife severs, it does not destroy');
+  assert.ok(Math.abs(living(sim) - expected) / expected < 2e-3, `protoplasm + nutrients ${living(sim)} vs expected ${expected}`);
 });
 
 test("'bodies' events say why the number of bodies changed", () => {
@@ -313,4 +329,93 @@ test('threaded mode falls back to a local simulation when the worker cannot star
   const plain = SlimeMold.threaded(opts);
   assert.equal(plain.threaded, false);
   assert.ok(plain instanceof SlimeMold);
+});
+
+// ------------------------------------------------------------------ digestion & life cycle
+test('a starving body shrinks to its floor, goes dormant, and nutrients wake it up', () => {
+  const sim = new SlimeMold({ width: 480, height: 360, seed: 21, upkeep: 0.02, starveRate: 0.01, dormancyTime: 10, minMass: 300 });
+  sim.spawn(240, 180, { radius: 40, mass: 450 });
+  const ev = [];
+  sim.on('dormant', (e) => ev.push(['dormant', sim.time])); sim.on('awake', (e) => ev.push(['awake', sim.time]));
+  sim.on('extinct', () => ev.push(['extinct', sim.time]));
+  let t = 0;
+  while (t < 200 && !ev.some((e) => e[0] === 'dormant')) { run(sim, 2); t += 2; }
+  assert.ok(ev.some((e) => e[0] === 'dormant'), 'never went dormant');
+  const b = sim.getBodies()[0];
+  assert.equal(b.state, 'dormant');
+  assert.ok(b.hunger > 0.95);
+  run(sim, 30);
+  const m = sim.totalMass();
+  assert.ok(m > 0.95 * 300 && m < 450, `starvation should stop near the floor (mass ${m})`);
+  run(sim, 30);
+  assert.ok(Math.abs(sim.totalMass() - m) < 1, 'a dormant sclerotium does not keep shrinking');
+  const c = sim.getBodies()[0];
+  sim.feedAt(c.x, c.y, 120, 60);
+  run(sim, 10);
+  assert.ok(ev.some((e) => e[0] === 'awake'), 'nutrients did not wake it');
+  assert.notEqual(sim.getBodies()[0].state, 'dormant');
+  assert.ok(!ev.some((e) => e[0] === 'extinct'), 'it must never die');
+  assertFinite(sim);
+});
+
+test('sugar is digested faster than an oat flake', () => {
+  const left = (kind) => {
+    const sim = new SlimeMold({ width: 320, height: 240, seed: 3 });
+    sim.spawn(160, 120, { radius: 36, mass: 400 });
+    const id = sim.addFood(160, 120, { radius: 10, amount: 1, kind });
+    run(sim, 20);
+    const f = sim.getFood(id);
+    return f ? f.fraction : 0;
+  };
+  const oat = left('oat'), sugar = left('sugar');
+  assert.ok(sugar < oat - 0.1, `sugar ${sugar.toFixed(2)} vs oat ${oat.toFixed(2)} left`);
+});
+
+test('a scent lure attracts and then fades away', () => {
+  const make = (withScent) => {
+    const sim = new SlimeMold({ width: 640, height: 360, seed: 8 });
+    sim.spawn(200, 180, { radius: 36, mass: 400 });
+    if (withScent) sim.addScent(380, 180, { radius: 24, strength: 4, duration: 12 });
+    return sim;
+  };
+  const lured = make(true), control = make(false);
+  const faded = [];
+  lured.on('scentFaded', (e) => faded.push(e.id));
+  run(lured, 40); run(control, 40);
+  const xl = lured.getBodies()[0].x, xc = control.getBodies()[0].x;
+  assert.ok(xl > xc + 15, `the lure should pull the body toward it (${xl.toFixed(0)} vs ${xc.toFixed(0)})`);
+  run(lured, 20);
+  assert.equal(lured.getScents().length, 0, 'scent should have faded');
+  assert.equal(faded.length, 1);
+});
+
+test('repellents can be removed exactly', () => {
+  const sim = new SlimeMold({ width: 320, height: 240, seed: 1 });
+  const a = sim.addRepellent(120, 120, { radius: 40, strength: 1 });
+  const b = sim.addRepellent(150, 110, { radius: 30, strength: 0.8 });
+  assert.equal(sim.getRepellents().length, 2);
+  assert.ok(sim.R[sim._cellAt(130, 115)] > 0.5);
+  assert.ok(sim.removeRepellent(a) && sim.removeRepellent(b));
+  assert.equal(sim.removeRepellent(a), false);
+  let mx = 0; for (let i = 0; i < sim.N; i++) mx = Math.max(mx, sim.R[i], sim.Rp[i]);
+  assert.ok(mx < 1e-4, `residual repellent ${mx}`);
+});
+
+test('nothing dies: a severed piece is not lost and finds its way back', () => {
+  const sim = new SlimeMold({ width: 480, height: 300, seed: 12 });
+  sim.spawn(240, 150, { radius: 56, mass: 700 });
+  run(sim, 6);
+  const start = living(sim);
+  const statsBefore = { eaten: sim.stats.eaten, upkeep: sim.stats.upkeep, burned: sim.stats.burned, lost: sim.stats.lost };
+  const reasons = [];
+  sim.on('bodies', (e) => reasons.push(e.reason));
+  sim.cutLine(200, 0, 200, 300, 12); // sever the left part
+  run(sim, 0.2);
+  assert.ok(reasons.includes('split') && sim.getBodies().length >= 2, 'the cut should split it');
+  let t = 0;
+  while (t < 120 && sim.getBodies().length > 1) { run(sim, 4); t += 4; }
+  assert.equal(sim.getBodies().length, 1, 'the pieces should rejoin');
+  const used = sim.stats.upkeep - statsBefore.upkeep + sim.stats.burned - statsBefore.burned;
+  assert.equal(sim.stats.lost, statsBefore.lost, 'no protoplasm may be lost');
+  assert.ok(Math.abs(living(sim) - (start - used)) < 0.05, 'protoplasm + nutrients must balance');
 });

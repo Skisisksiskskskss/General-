@@ -5,14 +5,15 @@
  * ============================================================================================
  *  WHAT YOU GET
  * ============================================================================================
- *  A single, mass-conserving plasmodium that behaves like the real organism:
+ *  A living, mass-conserving plasmodium that behaves like the real organism:
  *   - Shuttle streaming & pulsation: the body rhythmically contracts (default 2.4 s period,
  *     ~15-30 % thickness oscillation; bigger bodies pulse a little slower) and protoplasm
  *     sloshes back and forth through its veins. A peristaltic contraction wave runs from the
  *     advancing front (the pacemaker) back through the body, as in real plasmodia.
- *   - Foraging morphology: a thick, fan-shaped leading edge that advances into unexplored ground;
- *     behind it the sheet perforates into a lacework and tears into veins that converge toward
- *     the rear.
+ *   - Spreading sheet + veins: it spreads as a sheet with a thick, fan-shaped leading edge; behind
+ *     it the sheet perforates into a lacework and differentiates into a dense, branching vein
+ *     network, so explored ground stays connected by veins. With food around, it manages its mass
+ *     into efficient tubes between the food sources (Tero / Nakagaki networks).
  *   - Adaptive vein network (Tero-style): veins that carry flow thicken, idle ones thin and
  *     retract from their tips inward; dead loops open. A thin, starving bridge eventually gives
  *     way, so a body can split - and separate bodies fuse when they touch.
@@ -20,9 +21,16 @@
  *     strong food smell, or a spontaneous run) and 'stationary' (feeding). The rear contracts and
  *     drains forward; the body keeps a persistent heading, turns toward food (chemotaxis), avoids
  *     its own slime trail (spatial memory), repellents/light (strong light tears it apart) and walls.
- *   - Eating & growth: food is engulfed into a thick hub and turned into new protoplasm over a
- *     couple of minutes. It releases a softening signal that rides the flow and thickens the
- *     tubes it passes through, so the network links food sources with thick tubes.
+ *   - Digestion & metabolism: covered food is digested into nutrients that ride the streaming
+ *     through the whole body; a nutrient reserve pays the upkeep of living protoplasm and any
+ *     surplus becomes new protoplasm (it grows). Food also releases a softening signal that rides
+ *     the flow and thickens the tubes it passes through. Oat flakes and fast-digesting sugar.
+ *   - Life cycle: a hungry body searches harder (focused, faster fans); a starving one pales and
+ *     slowly shrinks, then forms a dormant sclerotium (orange-brown crust, no pulse) that wakes up
+ *     when it touches or strongly smells food, or when nutrients are dripped onto it.
+ *   - It never dies (params.immortal, default on): starvation stops at a floor, crumbs are taken
+ *     up by a nearby body, severed pieces crawl back and fuse, and cut() severs instead of
+ *     destroying. Set immortal: false for a mortal organism (starvation, withering fragments).
  *   - Speed never changes behaviour: fixed 1/30 s sub-steps at any timeScale (1x .. 25x and up),
  *     deterministic for a given seed and sequence of calls, bit-exact save/restore, and an
  *     optional Web Worker mode (SlimeMold.threaded) that runs the same simulation off the main
@@ -78,20 +86,28 @@
  *                                 an existing body makes them fuse.
  *   addMass(x, y, amount, radius=?)  inject protoplasm into occupied cells near (x,y) (power-ups);
  *                                 returns amount added (0 if nothing occupied there).
- *   cut(x, y, radius)            destroy protoplasm in a disk (player attack). Returns mass removed.
- *                                 Severed parts become separate bodies (they may re-fuse later).
- *   cutLine(x0, y0, x1, y1, width)  same along a segment.
- *  Food (oat flakes). Food emits a diffusing attractant the slime can smell from far away.
- *   addFood(x, y, {radius, amount, roughness}) -> id   amount = richness per cell (1 = normal);
- *                                 roughness (0..0.5, default 0.22) makes the flake outline ragged
+ *   cut(x, y, radius, {destroy}?)  cut through the body in a disk. Immortal (default): severs - the
+ *                                 protoplasm is pushed aside and the pieces live on. Mortal or
+ *                                 {destroy: true}: destroys it (player attack). Returns mass destroyed.
+ *                                 Severed parts become separate bodies (they re-fuse later).
+ *   cutLine(x0, y0, x1, y1, width, {destroy}?)  same along a segment.
+ *   feedAt(x, y, amount, radius=?)  drip nutrients straight into the protoplasm (wakes dormancy)
+ *  Food. Food emits a diffusing attractant the slime can smell from far away.
+ *   addFood(x, y, {radius, amount, roughness, kind}) -> id   amount = richness per cell (1 = normal);
+ *                                 roughness (0..0.5, default 0.22) makes the flake outline ragged;
+ *                                 kind 'oat' (default) or 'sugar' (glossy drop, digested 3x faster)
  *   removeFood(id)
- *   getFood(id) / getFoods()     {id, x, y, radius, initial, remaining, fraction, reached}
+ *   getFood(id) / getFoods()     {id, x, y, radius, kind, initial, remaining, fraction, reached}
+ *   addScent(x, y, {radius, strength=3, duration=params.scentTime}) -> id   a lure: attracts like
+ *                                 food but feeds nothing, fades away ('scentFaded' event)
+ *   removeScent(id), getScents() [{id, x, y, radius, strength, fraction}]
  *  Obstacles & stimuli
  *   addWallRect(x, y, w, h), addWallCircle(x, y, r), addWallLine(x0, y0, x1, y1, thickness)
  *   removeWallRect(...), removeWallCircle(...), clearWalls(), isWall(x, y)
  *                                 protoplasm under new walls is pushed into the surrounding body.
- *   addRepellent(x, y, {radius, strength=1})   permanent aversive zone (light, salt). The slime
- *                                 retracts from it, avoids entering, and slows its rhythm there.
+ *   addRepellent(x, y, {radius, strength=1}) -> id   permanent aversive zone (light, salt). The
+ *                                 slime retracts from it, avoids entering, and slows its rhythm there.
+ *   removeRepellent(id), getRepellents() [{id, x, y, radius, strength}]
  *   poke(x, y, {radius, strength=1.5})         transient repellent (decays at params.pokeDecay /s)
  *   clearRepellents()
  *  Simulation
@@ -108,22 +124,29 @@
  *   flowAt(x, y)                 {x, y} streaming velocity of protoplasm, world units / s
  *   pulseAt(x, y)                contraction state -1 (relaxed) .. 1 (contracted), 0 if empty
  *   getBodies()                  [{x, y, mass, cells, area, heading:{x,y}, feeding 0..1, mode 0..1,
- *                                 period (s), state: 'crescent' | 'lightning' | 'stationary'}] per body
- *   getStats()                   {time, mass, cells, area, bodies, eaten, foods, stepMs (wall-clock
- *                                 cost per sub-step), threaded}
+ *                                 period (s), nutrients, satiety 0..1 (1 = full reserve), hunger 0..1,
+ *                                 dormant 0..1, state: 'crescent' | 'lightning' | 'stationary' |
+ *                                 'dormant'}] per body
+ *   getStats()                   {time, mass, cells, area, bodies, eaten (food digested), foods,
+ *                                 nutrients, grown, burned, stepMs (wall-clock cost per sub-step),
+ *                                 threaded}
  *   totalMass()                  total protoplasm volume
+ *   totalNutrients()             nutrients held by the protoplasm (same units as mass)
  *   rand()                       the simulation's seeded RNG in [0,1) (use it to stay deterministic)
  *   getBounds()                  {minX, minY, maxX, maxY} or null when there is no organism
  *   getFields()                  raw grid arrays for custom rendering / AI (see method doc)
  *  Events (dispatched at the end of step())
  *   on(name, fn) / off(name, fn)
- *     'foodReached' {id, x, y}   first contact with a food item
- *     'foodEaten'   {id, x, y}   food item consumed (it is removed automatically)
+ *     'foodReached' {id, x, y, kind}   first contact with a food item
+ *     'foodEaten'   {id, x, y, kind}   food item fully digested (it is removed automatically)
+ *     'dormant'     {x, y, mass} a starving body formed a sclerotium
+ *     'awake'       {x, y, mass} it woke up again
+ *     'scentFaded'  {id, x, y}   a scent lure is gone
  *     'bodies'      {count, previous, reason}   number of separate bodies changed. reason:
  *                                 'split' (torn apart, by itself or by a cut) | 'fused' |
  *                                 'spawned' | 'withered' (a starved fragment dried up) |
  *                                 'removed' (cut away / walled over)
- *     'extinct'     {}           no protoplasm left
+ *     'extinct'     {}           no protoplasm left (only possible when mortal or after destroy-cuts)
  *  Rendering
  *   draw(ctx, {x, y, width, height, resolution, ...style})  (browser) Canvas2D: renders the world into an
  *                                 internal offscreen canvas (resolution = pixels per cell,
@@ -200,18 +223,25 @@
  *   6. Retraction: cells whose time-averaged thickness falls below minThickness dissolve into
  *      their neighbours - unless that would disconnect the body (Yokoi connectivity + bounded
  *      BFS + Tarjan articulation points), so veins retract from their tips and dead loops open.
- *   7. Slime trail is deposited under the body and decays slowly; food is eaten in proportion
- *      to local volume and converted into protoplasm; attractant diffuses from food (screened
- *      Poisson, solved by SOR on a coarse grid, blocked by walls) and is sensed on a log scale.
+ *   7. Slime trail is deposited under the body and decays slowly; attractant diffuses from food
+ *      and scent lures (screened Poisson, solved by SOR on a coarse grid, blocked by walls) and is
+ *      sensed on a log scale (Weber's law).
  *   8. Food saturates the protoplasm on it with a softening agent that is carried by the flow
  *      (conservative upwind transport) and decays; where it arrives, tubes dilate, grow faster
  *      and contract harder - so the tubes leading to food win the Tero competition.
+ *   9. Digestion & metabolism: covered food is digested at eatRate x thickness into nutrients N
+ *      (foodYield per unit food), which are carried by the flow like the agent. Each cell pays
+ *      upkeep x V from N; with N empty it burns protoplasm (starveRate, never below minMass per
+ *      body when immortal); N above nutrientReserve x V turns into new protoplasm (growthRate).
  *   Each connected body keeps a heading (polarity) updated from its own fan centroid,
  *   the attractant gradient and slow random turning; this breaks symmetry so a blob becomes a
  *   migrating fan + trailing network instead of an ever-growing ring. Its migration mode moves
  *   toward 'lightning' (narrow, fast front) on a strong smell gradient or a spontaneous run
- *   (run-and-tumble), and feeding relaxes polarity and damps the fans ('stationary').
- *   Fragments that cannot sustain themselves (no food, no growing edge, small) wither.
+ *   (run-and-tumble) - then a focused fan reaches for the food while the rest of the sheet drains
+ *   into it; feeding relaxes polarity and damps the fans ('stationary'); hunger sharpens the
+ *   search. After dormancyTime of starvation the body becomes dormant (no pulse, no growth, no
+ *   upkeep) until food or nutrients wake it. Immortal: fragments crawl back to the main body and
+ *   crumbs are taken up by it; mortal: fragments that cannot sustain themselves wither.
  * ============================================================================================
  */
 (function (root, factory) {
@@ -269,7 +299,7 @@
 
     // sheet / frontal fan
     sheetCapacity: 1.0,       // capacity of unstructured sheet
-    frontBonus: 2.0,          // extra capacity at a fresh edge (thick leading rim)
+    frontBonus: 1.5,          // extra capacity at a fresh edge (thick leading rim)
     fanDepth: 20,             // cells, depth of the fan zone behind an edge facing unexplored ground
     freshSlime: 0.1,          // ground with less slime than this counts as unexplored
     frontTime: 6.0,           // s, how long new protoplasm counts as fresh (grace, maturation)
@@ -278,28 +308,30 @@
     frontStrengthExp: 2.0,    // sharpness of fan competition
 
     // polarity (persistent heading of each body)
-    polarity: 0.85,           // 0..1, how much the fan bonus favours the heading direction
-    rearContraction: 0.6,     // 0..1, how much stiffer the trailing side is (drains the rear)
+    polarity: 0.3,            // 0..1, how much the fan bonus favours the heading direction (low:
+                              // the body spreads as a sheet instead of marching as a mass)
+    rearContraction: 0.15,    // 0..1, how much stiffer the trailing side is (drains the rear)
     polarityTime: 8.0,        // s, persistence of the heading
     polarityNoise: 0.2,       // rad/sqrt(s), random turning while exploring
     polarityChemotaxis: 3.0,  // weight of the attractant gradient on the heading
     // migration states (Schick, Kramar & Alim 2024): 'crescent' = broad, slow, scanning front with a
     // reticulated network; 'lightning' = narrow, fast, directed front with few thick tubes. A body
     // drifts toward lightning on a strong food gradient and during spontaneous runs, else crescent.
-    lightningGradient: 0.03,  // sensed-attractant gradient (per cell) that triggers a directed run
+    lightningGradient: 0.015, // sensed-attractant gradient (per cell) that triggers a directed run
     lightningRunRate: 0.02,   // 1/s chance of a spontaneous run while exploring (run-and-tumble)
     lightningRunTime: 20.0,   // s, typical length of a spontaneous run
     lightningSpeed: 0.8,      // extra front speed in full lightning mode (0.8 = 1.8x)
-    lightningFocus: 0.12,     // extra polarity in full lightning mode (narrower fan)
-    modeTime: 6.0,            // s, how quickly a body changes mode
+    lightningFocus: 0.6,      // extra polarity in full lightning mode: a focused fan reaches for the food
+    lightningRear: 0.6,       // extra rear contraction in lightning mode (drains the sheet into the run)
+    modeTime: 3.0,            // s, how quickly a body changes mode
     lightFragment: 0.6,       // repellent level above which a trapped body may tear apart
     feedingSpread: 0.5,       // 0..1: while a body is eating it relaxes its polarity and spreads
                               // out toward other food (feeding = network mode, starving = migration)
     feedingCells: 40,         // cells in contact with food for a body to count as fully feeding
 
     // environment response
-    slimeStaleness: 1.3,      // sheet capacity * exp(-k * slime): withers on explored ground
-    tubeStaleness: 0.6,       // veins wither less than sheet
+    slimeStaleness: 0.5,      // sheet capacity * exp(-k * slime): withers on explored ground
+    tubeStaleness: 0.15,      // veins hardly wither: explored ground keeps its vein network
     attractStrength: 0.3,     // capacity * exp(k * sensedAttractant)
     repelStrength: 3.0,       // capacity * exp(-k * repellent)
     substrateNoise: 0.35,     // quenched heterogeneity of the substrate (organic, irregular edges)
@@ -307,7 +339,7 @@
     // veins (tubes)
     tubeGrowth: 0.5,          // 1/s, growth rate toward target tube size
     tubeDecay: 0.06,          // 1/s, decay rate when unused
-    tubeBudget: 0.15,         // total tube structure ~ tubeBudget x occupied cells (Tero volume)
+    tubeBudget: 0.6,          // total tube structure ~ tubeBudget x occupied cells (Tero volume)
     tubeFluxFloor: 0.05,      // minimum flux reference (tiny bodies don't grow veins from noise)
     tubeOscWeight: 0.3,       // share of oscillatory (shuttle) flux that maintains veins
     tubeRidgeGain: 3.0,       // sharpness of the flux-ridge criterion
@@ -316,11 +348,11 @@
     tubeCapacity: 1.2,        // capacity per unit tube structure
     tubeConductance: 3.0,     // conductance multiplier per unit tube structure
     tubeMatureTime: 5.0,      // s, fresh sheet needs this long before veins differentiate
-    tubeSizeExp: 1.0,         // tube size ~ flux^exp
+    tubeSizeExp: 0.7,         // tube size ~ flux^exp (< 1: many medium veins, not a few trunks)
     fluxAvgTime: 2.4,         // s, averaging window of the flux statistics
 
     // frontier (growth) and retraction
-    minThickness: 0.3,        // cells thinner than this (time-averaged) retract
+    minThickness: 0.25,       // cells thinner than this (time-averaged) retract
     seedThickness: 0.2,       // volume moved into a newly claimed cell
     entryMargin: 1.5,         // a cell is claimed only if it would hold entryMargin x minThickness
     frontSpeed: 2.0,          // cells/s, max claiming rate of a fully driven edge
@@ -328,18 +360,32 @@
     slimeAvoid: 1.0,          // extra aversion to entering own slime trail
     loopChecksPerStep: 8, loopCheckBudget: 160,
     bridgeHold: 60.0,         // s a thin, tube-less bridge must starve before it may snap (body splits)
-    minBodyCells: 12,         // fragments smaller than this with no food dry up and vanish
+    minBodyCells: 12,         // crumbs smaller than this are taken up by a nearby body (mortal: dry up)
 
     // slime trail
     slimeDeposit: 0.1,        // 1/s, deposition under the body (saturates at 1)
     slimeDecay: 0.01,         // 1/s, decay everywhere (memory ~ 100 s)
 
-    // food & attractant
-    eatRate: 0.012,           // 1/s per unit thickness (a standard flake lasts a couple of minutes)
-    foodYield: 1.0,           // protoplasm gained per unit food eaten
-    foodHalf: 0.5,            // saturation of eating/swelling vs food density
+    // food, digestion & metabolism. Covered food is digested (faster under thick protoplasm) into
+    // nutrients that ride the streaming through the body; a reserve of nutrients pays the upkeep of
+    // living protoplasm, any surplus becomes new protoplasm, and an empty reserve means hunger.
+    eatRate: 0.035,           // 1/s per unit thickness: digestion speed (a standard flake: ~1 min)
+    foodYield: 4.0,           // protoplasm eventually grown per unit of food digested
+    foodHalf: 0.5,            // saturation of digestion/swelling vs food density
     foodCapacity: 4.0,        // extra capacity on food (the body swells into a hub there)
-    feedingFanDamp: 0.6,      // 0..1: a feeding body's fans grow less (fed plasmodia are compact)
+    feedingFanDamp: 0.25,     // 0..1: a feeding body's fans grow less (it keeps reaching for more food)
+    nutrientReserve: 0.25,    // nutrients kept per unit protoplasm before any surplus is grown
+    growthRate: 0.08,         // 1/s, how fast surplus nutrients become new protoplasm
+    upkeep: 0.0015,           // 1/s, nutrients burned per unit protoplasm (a full reserve: ~3 min)
+    starveRate: 0.002,        // 1/s, protoplasm burned where the reserve is empty
+    minMass: 150,             // immortal: a starving body never shrinks below this
+    dormancyTime: 60,         // s of starvation before a body forms a dormant sclerotium
+    wakeSmell: 1.5,           // sensed food smell (log units) that wakes a dormant body
+    hungerFocus: 0.3,         // extra heading focus when hungry (directed search)
+    hungerSpeed: 0.5,         // extra front speed when hungry
+    immortal: true,           // never dies: starvation stops at minMass and turns into dormancy,
+                              // crumbs are taken up and pieces crawl back instead of drying up,
+                              // cut() severs (pushes protoplasm aside) instead of destroying it
     // food releases a wall-softening agent that the flow carries downstream (Kramar & Alim 2021):
     // tubes it reaches dilate and contract harder, so thick veins grow from food into the network
     agentRate: 1.5,           // 1/s, how fast protoplasm on food saturates with the agent
@@ -352,9 +398,9 @@
     attractThreshold: 0.1,    // sensed = ln(1 + A/threshold): smaller = smells from further
     attractCap: 8,
     attractSweeps: 4,
+    scentTime: 60,            // s, decay time of a scent lure (addScent)
 
     // misc
-    metabolism: 0.0,          // 1/s, protoplasm burned (0 = immortal; e.g. 0.002 = slow starvation)
     pokeDecay: 0.5,           // 1/s, decay of transient repellent from poke()
   };
 
@@ -375,6 +421,13 @@
     specular: 0.45,                // highlight strength
     lacework: 0.85,                // 0..1 perforation of the maturing sheet behind the front
     laceScale: 3.2,                // cells between perforations
+    veinColor: [234, 146, 10],     // tint of vein structure (deeper orange-yellow)
+    veinTint: 0.5,                 // 0..1 how strongly veins stand out from the sheet
+    veinRelief: 0.6,               // height of veins in the lighting (tubular sheen inside the sheet)
+    hungryColor: [218, 214, 158],  // a starving body turns pale
+    crustColor: [176, 102, 34],    // a dormant sclerotium: orange-brown crust
+    sugarColor: [250, 247, 236],   // sugar drops
+    digestColor: [168, 122, 64],   // food darkens while it is being digested
     bodyAlpha: 1.0,
   };
 
@@ -456,6 +509,7 @@
   const FW_DX = [1, 0, 1, -1];
   const FW_DY = [0, 1, 1, 1];
   const FW_W = [1, 1, 0.5, 0.5];
+  const FOOD_RATE = [1, 3]; // digestion speed by food kind: oat flake, sugar
 
   // ------------------------------------------------------------------------------------------
   // Procedural textures for rendering (tileable, generated once)
@@ -525,6 +579,9 @@
   function renderFields(F, target, o) {
     const tw = target.width, th = target.height, d = target.data;
     const W = F.W, H = F.H, V = F.V, gX = F.gX, gY = F.gY, pulse = F.pulse, perf = F.perf, food = F.food, S = F.S, wall = F.wall, mask = F.mask;
+    const tube = F.tube, sat = F.sat, dz = F.dz, fkind = F.foodKind;
+    const vc = o.veinColor || [234, 146, 10], vTint = tube ? o.veinTint || 0 : 0, hc = o.hungryColor || [218, 214, 158], cc = o.crustColor || [176, 102, 34];
+    const sgc = o.sugarColor || [250, 247, 236], dgc = o.digestColor || [168, 122, 64];
     const sx = W / tw, sy = H / th;
     const bg = o.background, sl = o.slimeColor, fc = o.foodColor, fsh = o.foodShadow, wc = o.wallColor;
     const e0 = o.edgeLow, e1 = o.edgeHigh, slA = o.showSlime ? o.slimeAlpha : 0, bodyA = o.bodyAlpha;
@@ -565,8 +622,13 @@
             const nz = texSample(FINE, gx * fineTex * 3, gy * fineTex * 3);
             let t = (f - 0.1 - 0.12 * (nz - 0.5)) * 4; t = t <= 0 ? 0 : t >= 1 ? 1 : t * t * (3 - 2 * t);
             if (t > 0) {
-              const rim = Math.max(0, 1 - (f - 0.1) * 2.2), grain = 0.86 + 0.28 * nz;
-              const cr = (fc[0] + (fsh[0] - fc[0]) * rim) * grain, cg = (fc[1] + (fsh[1] - fc[1]) * rim) * grain, cb = (fc[2] + (fsh[2] - fc[2]) * rim) * grain;
+              const rim = Math.max(0, 1 - (f - 0.1) * 2.2), sugar = fkind && fkind[i00] === 1;
+              const grain = sugar ? 0.97 + 0.06 * nz : 0.86 + 0.28 * nz;
+              const c0 = sugar ? sgc : fc;
+              let cr = (c0[0] + (fsh[0] - c0[0]) * rim * (sugar ? 0.4 : 1)) * grain, cg = (c0[1] + (fsh[1] - c0[1]) * rim * (sugar ? 0.4 : 1)) * grain, cb = (c0[2] + (fsh[2] - c0[2]) * rim * (sugar ? 0.4 : 1)) * grain;
+              // covered food darkens as it is digested
+              const vv = V[i00] * w00 + V[i10] * w10 + V[i01] * w01 + V[i11] * w11;
+              if (vv > 0.05) { const dg = Math.min(1, vv * 1.4) * 0.65; cr += (dgc[0] - cr) * dg; cg += (dgc[1] - cg) * dg; cb += (dgc[2] - cb) * dg; }
               r += (cr - r) * t; g += (cg - g) * t; b += (cb - b) * t; alpha += (1 - alpha) * t;
             }
           }
@@ -578,9 +640,10 @@
           const a0 = e0 * en, a1 = e1 * en;
           if (v > a0) {
             let a = (v - a0) / (a1 - a0); a = a >= 1 ? 1 : a * a * (3 - 2 * a);
+            const dorm = dz ? dz[i00] * w00 + dz[i10] * w10 + dz[i01] * w01 + dz[i11] * w11 : 0;
             // lacework: the maturing sheet behind the rim is perforated (holes fixed to the ground)
-            if (lace > 0) {
-              const pf = perf[i00] * w00 + perf[i10] * w10 + perf[i01] * w01 + perf[i11] * w11;
+            if (lace > 0 && dorm < 0.9) {
+              const pf = (perf[i00] * w00 + perf[i10] * w10 + perf[i01] * w01 + perf[i11] * w11) * (1 - dorm);
               if (pf > 0.02) {
                 // wobble the lookup a little so strands are not perfectly straight
                 const wob = texSample(FINE, gx * fineTex * 4, gy * fineTex * 4) - 0.5;
@@ -594,6 +657,24 @@
             let li = (v * lutScale) | 0; if (li > 255) li = 255;
             const l4 = li * 4;
             let cr = lut[l4], cg = lut[l4 + 1], cb = lut[l4 + 2];
+            // veins: deeper orange cords running through the sheet
+            if (vTint > 0) {
+              const tb = tube[i00] * w00 + tube[i10] * w10 + tube[i01] * w01 + tube[i11] * w11;
+              if (tb > 0.04) { const t = Math.min(1, tb * 0.55) * vTint; cr += (vc[0] - cr) * t; cg += (vc[1] - cg) * t; cb += (vc[2] - cb) * t; }
+            }
+            // nutrition: a starving body pales; a dormant one turns into an orange-brown crust
+            if (sat) {
+              const sv = sat[i00] * w00 + sat[i10] * w10 + sat[i01] * w01 + sat[i11] * w11;
+              const hu = (sv >= 1 ? 0 : 1 - sv) * 0.55 * (1 - dorm);
+              if (hu > 0.01) { cr += (hc[0] - cr) * hu; cg += (hc[1] - cg) * hu; cb += (hc[2] - cb) * hu; }
+            }
+            if (dorm > 0.01) {
+              const wv = texSample(WOR, gx * laceTex * 1.6, gy * laceTex * 1.6);
+              const crack = (wv < 0.12 ? (0.12 - wv) * 8 : 0) * 0.45;
+              const t = dorm * 0.85;
+              cr += (cc[0] - cr) * t; cg += (cc[1] - cg) * t; cb += (cc[2] - cb) * t;
+              const k2 = 1 - crack * dorm; cr *= k2; cg *= k2; cb *= k2;
+            }
             let shade = 1, hi = 0;
             if (lit > 0) {
               const nxv = -nScale * (gX[i00] * w00 + gX[i10] * w10 + gX[i01] * w01 + gX[i11] * w11);
@@ -602,11 +683,15 @@
               const ndl = (nxv * lx + nyv * ly + lz) * il, ndh = (nxv * hx + nyv * hy + hz) * il;
               let dl = (ndl > 0 ? ndl : 0) / lz; if (dl < 0.6) dl = 0.6 + (dl - 0.6) * 0.4; // soft shadow side
               shade = 1 + lit * (dl - 1);
-              if (ndh > 0) { let sp = ndh * ndh; sp *= sp; sp *= sp; sp *= sp; sp *= sp; hi = spec * (sp > flatSpec ? sp - flatSpec : 0); } // ndh^32
+              if (ndh > 0) { let sp = ndh * ndh; sp *= sp; sp *= sp; sp *= sp; sp *= sp; hi = spec * (1 - 0.85 * dorm) * (sp > flatSpec ? sp - flatSpec : 0); } // ndh^32
             }
             if (ps) shade *= 1 + ps * (pulse[i00] * w00 + pulse[i10] * w10 + pulse[i01] * w01 + pulse[i11] * w11);
             cr = cr * shade + 255 * hi; cg = cg * shade + 255 * hi; cb = cb * shade + 240 * hi;
             a *= bodyA * lut[l4 + 3];
+            if (m & 4) { // food being digested shows through the translucent protoplasm
+              const ff = food[i00] * w00 + food[i10] * w10 + food[i01] * w01 + food[i11] * w11;
+              if (ff > 0.1) a *= 1 - 0.38 * Math.min(1, ff);
+            }
             r += (cr - r) * a; g += (cg - g) * a; b += (cb - b) * a; alpha += (1 - alpha) * a;
           }
         }
@@ -664,11 +749,16 @@
       this.pace = F32().fill(1);      // front-speed multiplier from the body's mode
       this.runF = F32();              // per-cell copy of its body's spontaneous-run flag
       this.X = F32();                 // amount of food-released softening agent (carried by the flow)
+      this.nut = F32();               // nutrients carried by the protoplasm (protoplasm-equivalent units)
+      this.dorm = F32();              // per-cell copy of its body's dormancy (0 active .. 1 sclerotium)
+      this.starveT = F32();           // per-cell copy of its body's starvation time, s
+      this.burn = new Uint8Array(N);  // 1 = may burn protoplasm when out of nutrients (above minMass)
       this.waveQ = new Int32Array(N);
       // environment
       this.wall = new Uint8Array(N);
       this.S = F32();                 // slime trail
       this.food = F32();
+      this.foodKind = new Uint8Array(N); // 0 = oat flake, 1 = sugar (digests fast)
       this.Rp = F32(); this.Rt = F32(); this.R = F32(); // permanent, transient, total repellent
       // scratch
       this.tmpA = F32(); this.tmpB = F32(); this.tmpC = F32(); this.tmpD = F32(); this.tmpE = F32(); this.row = F32();
@@ -694,6 +784,7 @@
       const cf = (this.cf = Math.max(1, o.attractCoarse | 0));
       const cw = (this.cw = Math.ceil(W / cf)), ch = (this.ch = Math.ceil(H / cf));
       this.Ac = new Float32Array(cw * ch); this.Asrc = new Float32Array(cw * ch); this.Ablock = new Uint8Array(cw * ch);
+      this.Ascent = new Float32Array(cw * ch); // attractant sources of scent lures
       this.coarseIdx = new Int32Array(N);
       for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) this.coarseIdx[y * W + x] = ((y / cf) | 0) * cw + ((x / cf) | 0);
       // bilinear sampling of the coarse field at each fine cell, and a memo of the sensed value
@@ -713,11 +804,13 @@
       this._iv = { fan: iv(1 / 15), expand: iv(1 / 15), polarity: iv(0.1), adapt: iv(0.1), env: iv(1 / 15), food: iv(1 / 6),
         transient: iv(2 / 15), slimeDecay: iv(4 / 15), attr: iv(1 / 15), touch: iv(0.5), loop: iv(1 / 3) };
       this.bodies = [];
-      this.stats = { cgIters: 0, cgRes: 0, lost: 0, eaten: 0, born: 0, died: 0 };
+      this.stats = { cgIters: 0, cgRes: 0, lost: 0, eaten: 0, born: 0, died: 0, grown: 0, burned: 0, upkeep: 0 };
       this._bfsTag = 0; this._fbRef = 0; this._fbRefInv = 0;
       this._foodTotal = 0; this._attrDirty = 0; this._attrNonZero = false; this._wallsDirty = true;
       this._hasTransient = false;
       this._foods = new Map(); this._nextFoodId = 1;
+      this._scents = new Map(); this._nextScentId = 1;
+      this._repels = new Map(); this._nextRepId = 1;
       this._events = Object.create(null); this._queue = [];
       this._lastBodyCount = 0; this._wasAlive = false; this._bodyCause = null;
       this._perf = { stepMs: 0 }; // wall-clock cost per sub-step (not part of the simulation state)
@@ -748,6 +841,7 @@
           this.V[i] = 0;
         }
         this.V[i] += v; this.Vs[i] = this.V[i]; this.P[i] = this.V[i]; this.Pprev[i] = this.V[i]; this.Ps[i] = this.V[i];
+        this.nut[i] += v * this.p.nutrientReserve; // fresh protoplasm arrives well fed
       }
       this._rebuildActive();
       this._bodyCause = 'spawn';
@@ -760,24 +854,39 @@
       const cells = this._diskCells(x, y, rc, true).filter((i) => this.occ[i]);
       if (!cells.length || !(amount > 0)) return 0;
       const v = amount / cells.length;
-      for (const i of cells) this.V[i] += v;
+      for (const i of cells) { this.V[i] += v; this.nut[i] += v * this.p.nutrientReserve; }
       return amount;
     }
 
-    /** Destroy protoplasm inside a disk. Returns the mass removed. */
-    cut(x, y, radius) {
-      const rc = Math.max(0.5, radius / this.cellSize);
-      let removed = 0;
-      for (const i of this._diskCells(x, y, rc, false)) if (this.occ[i]) { removed += this.V[i]; this._clearNode(i); }
-      if (removed > 0) { this._rebuildActive(); this._bodyCause = 'cut'; }
-      return removed;
+    /**
+     * Cut through the body inside a disk. Immortal (default): the blade severs - protoplasm is
+     * pushed aside out of the cut, so every piece lives on. Mortal, or with {destroy: true}: the
+     * protoplasm is destroyed. Returns the mass destroyed.
+     */
+    cut(x, y, radius, opts) {
+      return this._cutCells(this._diskCells(x, y, Math.max(0.5, radius / this.cellSize), false), opts);
     }
 
-    /** Destroy protoplasm along a segment. Returns the mass removed. */
-    cutLine(x0, y0, x1, y1, width) {
-      let removed = 0;
-      for (const i of this._segmentCells(x0, y0, x1, y1, (width || this.cellSize) / this.cellSize)) if (this.occ[i]) { removed += this.V[i]; this._clearNode(i); }
-      if (removed > 0) { this._rebuildActive(); this._bodyCause = 'cut'; }
+    /** Same as cut() along a segment of the given width. */
+    cutLine(x0, y0, x1, y1, width, opts) {
+      return this._cutCells(this._segmentCells(x0, y0, x1, y1, (width || this.cellSize) / this.cellSize), opts);
+    }
+
+    _cutCells(cells, opts) {
+      const destroy = opts && opts.destroy != null ? !!opts.destroy : !this.p.immortal;
+      const occ = this.occ, mark = this._cutMark || (this._cutMark = new Uint8Array(this.N));
+      let removed = 0, changed = false;
+      for (const i of cells) mark[i] = 1;
+      for (const i of cells) {
+        if (!occ[i]) continue;
+        if (destroy) { removed += this.V[i]; this._clearNode(i); changed = true; continue; }
+        const t = this._nearestOccupied(i, 6, mark); // push the protoplasm aside, out of the cut
+        if (t < 0) continue;                          // nowhere to push it: the blade slides past
+        this.V[t] += this.V[i]; this.nut[t] += this.nut[i]; this.X[t] += this.X[i];
+        this._clearNode(i); changed = true;
+      }
+      for (const i of cells) mark[i] = 0;
+      if (changed) { this._rebuildActive(); this._bodyCause = 'cut'; }
       return removed;
     }
 
@@ -785,9 +894,13 @@
     // Public API — food
     // ==========================================================================================
 
-    /** Place a food item (oat flake). Returns its id. opts: {radius, amount (richness, 1 = normal)} */
+    /**
+     * Place a food item. Returns its id. opts: {radius, amount (richness, 1 = normal), roughness,
+     * kind: 'oat' (default, a flat ragged flake) | 'sugar' (a glossy drop, digested 3x faster)}
+     */
     addFood(x, y, opts) {
       opts = opts || {};
+      const kind = opts.kind === 'sugar' ? 1 : 0;
       const radius = opts.radius != null ? opts.radius : 5 * this.cellSize;
       const rc = Math.max(0.75, radius / this.cellSize), amount = opts.amount != null ? opts.amount : 1;
       // an oat flake is flat and ragged: the outline radius wanders with angle (seeded harmonics)
@@ -804,11 +917,12 @@
         if (d2 > 1 && cells0.length > 1) continue;
         const a = amount * Math.max(0.4, 1 - 0.3 * d2);
         this.food[i] += a; this.Asrc[this.coarseIdx[i]] += a; this._foodTotal += a; total += a;
+        this.foodKind[i] = kind;
         cells.push(i);
       }
       if (!cells.length) return -1;
       const id = this._nextFoodId++;
-      this._foods.set(id, { id, x, y, radius, cells: Int32Array.from(cells), initial: total, remaining: total, reached: false });
+      this._foods.set(id, { id, x, y, radius, kind, cells: Int32Array.from(cells), initial: total, remaining: total, reached: false });
       this._attrDirty = 30;
       return id;
     }
@@ -841,17 +955,88 @@
     }
     isWall(x, y) { const i = this._cellAt(x, y); return i < 0 || this.wall[i] === 1; }
 
-    /** Permanent aversive zone (light, salt...). strength ~1 = strongly avoided. */
+    /** Permanent aversive zone (light, salt...). strength ~1 = strongly avoided. Returns its id. */
     addRepellent(x, y, opts) {
       opts = opts || {};
-      const rc = Math.max(0.5, (opts.radius != null ? opts.radius : 30 * this.cellSize) / this.cellSize);
+      const radius = opts.radius != null ? opts.radius : 30 * this.cellSize;
+      const rc = Math.max(0.5, radius / this.cellSize);
       const st = opts.strength != null ? opts.strength : 1;
       const gx = x / this.cellSize - 0.5, gy = y / this.cellSize - 0.5, W = this.W;
-      for (const i of this._diskCells(x, y, rc, false)) {
-        const d2 = ((i % W) - gx) ** 2 + (((i / W) | 0) - gy) ** 2;
-        this.Rp[i] += st * (1 - 0.5 * d2 / (rc * rc));
-        this.R[i] = this.Rp[i] + this.Rt[i];
+      const cells = this._diskCells(x, y, rc, false), vals = new Float32Array(cells.length);
+      for (let k = 0; k < cells.length; k++) {
+        const i = cells[k], d2 = ((i % W) - gx) ** 2 + (((i / W) | 0) - gy) ** 2;
+        const v = Math.fround(st * (1 - 0.5 * d2 / (rc * rc)));
+        vals[k] = v; this.Rp[i] += v; this.R[i] = this.Rp[i] + this.Rt[i];
       }
+      const id = this._nextRepId++;
+      this._repels.set(id, { id, x, y, radius, strength: st, cells: Int32Array.from(cells), vals });
+      return id;
+    }
+
+    /** Remove one permanent repellent zone. */
+    removeRepellent(id) {
+      const r = this._repels.get(id);
+      if (!r) return false;
+      for (let k = 0; k < r.cells.length; k++) {
+        const i = r.cells[k];
+        let v = this.Rp[i] - r.vals[k]; if (v < 1e-5) v = 0;
+        this.Rp[i] = v; this.R[i] = v + this.Rt[i];
+      }
+      this._repels.delete(id);
+      return true;
+    }
+
+    getRepellents() { return Array.from(this._repels.values(), (r) => ({ id: r.id, x: r.x, y: r.y, radius: r.radius, strength: r.strength })); }
+
+    /** A scent lure: attracts like food but feeds nothing, and fades (params.scentTime). Returns its id. */
+    addScent(x, y, opts) {
+      opts = opts || {};
+      const id = this._nextScentId++, st = opts.strength != null ? opts.strength : 3;
+      this._scents.set(id, { id, x, y, radius: opts.radius != null ? opts.radius : 6 * this.cellSize, strength: st, s0: st, duration: opts.duration != null ? opts.duration : this.p.scentTime });
+      this._paintScents(); this._attrDirty = 30;
+      return id;
+    }
+
+    removeScent(id) {
+      if (!this._scents.delete(id)) return false;
+      this._paintScents(); this._attrDirty = 30;
+      return true;
+    }
+
+    getScents() { return Array.from(this._scents.values(), (sc) => ({ id: sc.id, x: sc.x, y: sc.y, radius: sc.radius, strength: sc.strength, fraction: sc.strength / sc.s0 })); }
+
+    // scents fade; their sources live on the coarse attractant grid
+    _decayScents(dt) {
+      if (!this._scents.size) return;
+      for (const sc of this._scents.values()) {
+        sc.strength *= Math.exp(-dt / sc.duration);
+        if (sc.strength < 0.03 * sc.s0) { this._scents.delete(sc.id); this._emit('scentFaded', { id: sc.id, x: sc.x, y: sc.y }); }
+      }
+      this._paintScents();
+    }
+
+    _paintScents() {
+      const A = this.Ascent, cw = this.cw, ch = this.ch, cf = this.cf, cs = this.cellSize;
+      A.fill(0);
+      for (const sc of this._scents.values()) {
+        const cx = sc.x / (cs * cf) - 0.5, cy = sc.y / (cs * cf) - 0.5, r = Math.max(1, sc.radius / (cs * cf)), r2 = r * r;
+        for (let y = Math.max(0, Math.floor(cy - r)); y <= Math.min(ch - 1, Math.ceil(cy + r)); y++) {
+          for (let x = Math.max(0, Math.floor(cx - r)); x <= Math.min(cw - 1, Math.ceil(cx + r)); x++) {
+            const d2 = (x - cx) * (x - cx) + (y - cy) * (y - cy);
+            if (d2 <= r2) A[y * cw + x] += sc.strength * (1 - d2 / r2);
+          }
+        }
+      }
+    }
+
+    /** Pipette nutrients straight into the protoplasm near (x, y) (wakes a dormant body). Returns the amount given. */
+    feedAt(x, y, amount, radius) {
+      const rc = Math.max(1, (radius != null ? radius : 5 * this.cellSize) / this.cellSize);
+      const cells = this._diskCells(x, y, rc, true).filter((i) => this.occ[i]);
+      if (!cells.length || !(amount > 0)) return 0;
+      const a = amount / cells.length;
+      for (const i of cells) this.nut[i] += a;
+      return amount;
     }
 
     /** Transient repellent (a poke / flash): the slime flinches away, then it fades. */
@@ -868,7 +1053,7 @@
       this._hasTransient = true;
     }
 
-    clearRepellents() { this.Rp.fill(0); this.Rt.fill(0); this.R.fill(0); this._hasTransient = false; }
+    clearRepellents() { this.Rp.fill(0); this.Rt.fill(0); this.R.fill(0); this._hasTransient = false; this._repels.clear(); }
 
     // ==========================================================================================
     // Public API — stepping & events
@@ -920,10 +1105,14 @@
 
     totalMass() { let m = 0; for (let k = 0; k < this.nActive; k++) m += this.V[this.active[k]]; return m; }
 
+    /** Nutrients currently held by the protoplasm (same units as mass). */
+    totalNutrients() { let m = 0; for (let k = 0; k < this.nActive; k++) m += this.nut[this.active[k]]; return m; }
+
     getStats() {
       return {
         time: this.time, mass: this.totalMass(), cells: this.nActive, area: this.nActive * this.cellSize * this.cellSize,
         bodies: this.bodies.length, eaten: this.stats.eaten, foods: this._foods.size,
+        nutrients: this.totalNutrients(), grown: this.stats.grown, burned: this.stats.burned,
         stepMs: this._perf.stepMs, threaded: this.threaded,
       };
     }
@@ -931,7 +1120,12 @@
     /** One entry per connected body (updated every 6 sub-steps). */
     getBodies() {
       const cs = this.cellSize;
-      return this.bodies.map((b) => ({ x: (b.cx + 0.5) * cs, y: (b.cy + 0.5) * cs, mass: b.mass, cells: b.cells, area: b.cells * cs * cs, heading: { x: b.hx, y: b.hy }, feeding: b.feeding, mode: b.mode, period: b.omega ? (2 * Math.PI) / b.omega : this.p.period, state: b.feeding > 0.3 ? 'stationary' : b.mode > 0.5 ? 'lightning' : 'crescent' }));
+      return this.bodies.map((b) => ({
+        x: (b.cx + 0.5) * cs, y: (b.cy + 0.5) * cs, mass: b.mass, cells: b.cells, area: b.cells * cs * cs, heading: { x: b.hx, y: b.hy },
+        feeding: b.feeding, mode: b.mode, period: b.omega ? (2 * Math.PI) / b.omega : this.p.period,
+        nutrients: b.nutrients || 0, satiety: Math.min(1, b.satiety || 0), hunger: b.hunger || 0, dormant: b.dorm || 0,
+        state: b.dorm > 0.5 ? 'dormant' : b.feeding > 0.3 ? 'stationary' : b.mode > 0.5 ? 'lightning' : 'crescent',
+      }));
     }
 
     getBounds() {
@@ -1005,16 +1199,36 @@
       for (let i = 0; i < N; i++) {
         mask[i] = (o.showWalls && wall[i] ? 1 : 0) | (slA > 0 && S[i] > 0.01 ? 2 : 0) | (o.showFood && food[i] > 0.04 ? 4 : 0) | (V[i] > 0.5 * e0 ? 8 : 0);
       }
-      // height-field gradient and sheet perforation, only around the organism
+      // vein structure, nutrition and dormancy (averaged over occupied neighbours, so the margin
+      // keeps the body's own values), then the height-field gradient and sheet perforation
       const bb = this._bbox(3);
-      gX.fill(0); gY.fill(0); perf.fill(0);
+      const tube = R.tube || (R.tube = new Float32Array(N)), sat = R.sat || (R.sat = new Float32Array(N)), dz = R.dz || (R.dz = new Float32Array(N));
+      gX.fill(0); gY.fill(0); perf.fill(0); tube.fill(0); sat.fill(1); dz.fill(0);
       if (bb) {
-        const C = this.C, Df = this.Df, occ = this.occ, fanD = this.p.fanDepth, Vr = this.V;
-        for (let y = Math.max(1, bb.y0); y <= Math.min(H - 2, bb.y1); y++) {
+        const C = this.C, Df = this.Df, occ = this.occ, fanD = this.p.fanDepth, Vr = this.V, nut = this.nut, dorm = this.dorm, ires = 1 / this.p.nutrientReserve;
+        const relief = o.veinRelief || 0, yA = Math.max(1, bb.y0), yB = Math.min(H - 2, bb.y1), xA = Math.max(1, bb.x0), xB = Math.min(W - 2, bb.x1);
+        for (let y = yA; y <= yB; y++) {
           const row = y * W;
-          for (let x = Math.max(1, bb.x0); x <= Math.min(W - 2, bb.x1); x++) {
+          for (let x = xA; x <= xB; x++) {
             const i = row + x;
-            gX[i] = 0.5 * (V[i + 1] - V[i - 1]); gY[i] = 0.5 * (V[i + W] - V[i - W]);
+            let sw = 0, ss = 0, sd = 0, sc = 0;
+            for (let dy = -W; dy <= W; dy += W) {
+              for (let dx = -1; dx <= 1; dx++) {
+                const j = i + dy + dx, c = C[j];
+                sc += c;
+                if (occ[j]) { const v = Vr[j]; let q = nut[j] * ires / (v > 0.05 ? v : 0.05); if (q > 1.5) q = 1.5; ss += q; sd += dorm[j]; sw++; }
+              }
+            }
+            tube[i] = sc * (1 / 9);
+            if (sw) { sat[i] = ss / sw; dz[i] = sd / sw; }
+          }
+        }
+        for (let y = yA; y <= yB; y++) {
+          const row = y * W;
+          for (let x = xA; x <= xB; x++) {
+            const i = row + x;
+            gX[i] = 0.5 * (V[i + 1] - V[i - 1] + relief * (tube[i + 1] - tube[i - 1]));
+            gY[i] = 0.5 * (V[i + W] - V[i - W] + relief * (tube[i + W] - tube[i - W]));
             if (occ[i]) {
               // sheet (not vein), away from the rim, not too thick -> perforated
               const sheet = 1 - Math.min(1, C[i] / 0.6), dd = Df[i], depth = dd >= fanD ? 1 : dd / fanD;
@@ -1024,7 +1238,7 @@
           }
         }
       }
-      return { W, H, cellSize: this.cellSize, V, gX, gY, perf, mask, food, S, wall, pulse: this._pulseField(o.pulseShading) };
+      return { W, H, cellSize: this.cellSize, V, gX, gY, perf, mask, food, S, wall, tube, sat, dz, foodKind: this.foodKind, pulse: this._pulseField(o.pulseShading) };
     }
 
     // ==========================================================================================
@@ -1039,7 +1253,10 @@
         fbRef: this._fbRef, foodTotal: this._foodTotal, stats: Object.assign({}, this.stats),
         nextFoodId: this._nextFoodId, hasTransient: this._hasTransient, attrDirty: this._attrDirty, attrNonZero: this._attrNonZero,
         bfsTag: this._bfsTag, apStep: this._apStep, bodies: this.bodies.map((b) => Object.assign({}, b)), lastBodyCount: this._lastBodyCount, wasAlive: this._wasAlive,
-        foods: Array.from(this._foods.values(), (f) => ({ id: f.id, x: f.x, y: f.y, radius: f.radius, cells: encodeArray(f.cells), n: f.cells.length, initial: f.initial, remaining: f.remaining, reached: f.reached })),
+        foods: Array.from(this._foods.values(), (f) => ({ id: f.id, x: f.x, y: f.y, radius: f.radius, kind: f.kind, cells: encodeArray(f.cells), n: f.cells.length, initial: f.initial, remaining: f.remaining, reached: f.reached })),
+        nextScentId: this._nextScentId, nextRepId: this._nextRepId,
+        scents: Array.from(this._scents.values(), (sc) => Object.assign({}, sc)),
+        repels: Array.from(this._repels.values(), (r) => ({ id: r.id, x: r.x, y: r.y, radius: r.radius, strength: r.strength, n: r.cells.length, cells: encodeArray(r.cells), vals: encodeArray(r.vals) })),
         arrays,
       };
     }
@@ -1068,7 +1285,13 @@
       sim.bodies = (obj.bodies || []).map((b) => Object.assign({}, b));
       for (const f of obj.foods) {
         const cells = new Int32Array(f.n); decodeInto(cells, f.cells);
-        sim._foods.set(f.id, { id: f.id, x: f.x, y: f.y, radius: f.radius, cells, initial: f.initial, remaining: f.remaining, reached: f.reached });
+        sim._foods.set(f.id, { id: f.id, x: f.x, y: f.y, radius: f.radius, kind: f.kind || 0, cells, initial: f.initial, remaining: f.remaining, reached: f.reached });
+      }
+      sim._nextScentId = obj.nextScentId || 1; sim._nextRepId = obj.nextRepId || 1;
+      for (const sc of obj.scents || []) sim._scents.set(sc.id, Object.assign({}, sc));
+      for (const r of obj.repels || []) {
+        const cells = new Int32Array(r.n), vals = new Float32Array(r.n); decodeInto(cells, r.cells); decodeInto(vals, r.vals);
+        sim._repels.set(r.id, { id: r.id, x: r.x, y: r.y, radius: r.radius, strength: r.strength, cells, vals });
       }
       sim._wallsDirty = true;
       sim._rebuildActive();
@@ -1141,12 +1364,12 @@
           this._clearFoodCell(i);
           if (this.occ[i]) {
             // push the protoplasm into the surrounding body (mass conserved when possible)
-            const v = this.V[i]; let wsum = 0;
+            const v = this.V[i], nu = this.nut[i]; let wsum = 0;
             this._bodyCause = 'cut';
             this._clearNode(i);
             for (let m = 0; m < 8; m++) { const j = i + off[m]; if (this.occ[j] && !this.wall[j]) wsum += NB_W[m]; }
-            if (wsum > 0) { for (let m = 0; m < 8; m++) { const j = i + off[m]; if (this.occ[j] && !this.wall[j]) this.V[j] += v * NB_W[m] / wsum; } }
-            else { const t = this._nearestOccupied(i, 4); if (t >= 0) this.V[t] += v; else this.stats.lost += v; }
+            if (wsum > 0) { for (let m = 0; m < 8; m++) { const j = i + off[m]; if (this.occ[j] && !this.wall[j]) { const w = NB_W[m] / wsum; this.V[j] += v * w; this.nut[j] += nu * w; } } }
+            else { const t = this._nearestOccupied(i, this.p.immortal ? 12 : 4); if (t >= 0) { this.V[t] += v; this.nut[t] += nu; } else this.stats.lost += v; }
           }
         } else if (this.wall[i]) { this.wall[i] = 0; changed = true; }
       }
@@ -1156,10 +1379,11 @@
     _clearFoodCell(i) {
       const f = this.food[i];
       if (f > 0) { this.food[i] = 0; this.Asrc[this.coarseIdx[i]] -= f; this._foodTotal -= f; }
+      this.foodKind[i] = 0;
     }
 
     _foodInfo(f) {
-      return { id: f.id, x: f.x, y: f.y, radius: f.radius, initial: f.initial, remaining: f.remaining, fraction: f.initial > 0 ? f.remaining / f.initial : 0, reached: f.reached };
+      return { id: f.id, x: f.x, y: f.y, radius: f.radius, kind: f.kind === 1 ? 'sugar' : 'oat', initial: f.initial, remaining: f.remaining, fraction: f.initial > 0 ? f.remaining / f.initial : 0, reached: f.reached };
     }
 
     _emit(name, data) { this._queue.push(name, data); }
@@ -1201,11 +1425,11 @@
         const cells = f.cells;
         for (let k = 0; k < cells.length; k++) { const i = cells[k]; rem += food[i]; if (occ[i]) touched = true; }
         f.remaining = rem;
-        if (touched && !f.reached) { f.reached = true; this._emit('foodReached', { id: f.id, x: f.x, y: f.y }); }
+        if (touched && !f.reached) { f.reached = true; this._emit('foodReached', { id: f.id, x: f.x, y: f.y, kind: f.kind === 1 ? 'sugar' : 'oat' }); }
         if (rem <= 0.02 * f.initial) {
           for (let k = 0; k < cells.length; k++) this._clearFoodCell(cells[k]);
           this._foods.delete(f.id); this._attrDirty = 30;
-          this._emit('foodEaten', { id: f.id, x: f.x, y: f.y });
+          this._emit('foodEaten', { id: f.id, x: f.x, y: f.y, kind: f.kind === 1 ? 'sugar' : 'oat' });
         }
       }
     }
@@ -1216,6 +1440,7 @@
     _substep() {
       const dt = this.p.dt, sc = this.stepCount, iv = this._iv;
       if (this._hasTransient && sc % iv.transient === 0) this._decayTransient(iv.transient * dt);
+      if (this._scents.size && sc % iv.attr === 0) this._decayScents(iv.attr * dt);
       this._updateAttractant();
       if (this.nActive) {
         this._updateOscillators(dt);
@@ -1275,11 +1500,12 @@
       this.envF[i] = 0; this.P[i] = 0; this.Ps[i] = 0; this.Pprev[i] = 0; this.prog[i] = 0; this.jx[i] = 0; this.jy[i] = 0; this.jxA[i] = 0; this.jyA[i] = 0; this.qf[i] = 0;
       this.txx[i] = 0; this.tyy[i] = 0; this.txy[i] = 0;
       this.comp[i] = -1; this.wc[i] = 0; this.ws[i] = 0; this.omega[i] = 0; this.thinT[i] = 0; this.X[i] = 0;
+      this.nut[i] = 0; this.dorm[i] = 0; this.starveT[i] = 0; this.burn[i] = 0;
     }
 
     // -------------------------------------------------------- attractant (screened Poisson, SOR)
     _updateAttractant() {
-      const cw = this.cw, ch = this.ch, A = this.Ac, src = this.Asrc, blk = this.Ablock, cf = this.cf;
+      const cw = this.cw, ch = this.ch, A = this.Ac, src = this.Asrc, blk = this.Ablock, cf = this.cf, asc = this.Ascent;
       if (this._wallsDirty) {
         blk.fill(0);
         const cnt = new Float32Array(cw * ch), tot = new Float32Array(cw * ch);
@@ -1287,7 +1513,7 @@
         for (let c = 0; c < cw * ch; c++) blk[c] = cnt[c] > 0.5 * tot[c] ? 1 : 0;
         this._wallsDirty = false;
       }
-      if (this._foodTotal <= 1e-6 && !this._attrNonZero) return;
+      if (this._foodTotal <= 1e-6 && !this._attrNonZero && !this._scents.size) return;
       let sweeps = this.p.attractSweeps;
       if (this._attrDirty > 0) { sweeps *= 4; this._attrDirty--; } else if (this.stepCount % this._iv.attr) return;
       const lam = this.p.attractRange / cf, k = 1 / (lam * lam), om = 1.7;
@@ -1303,7 +1529,7 @@
               if (x < cw - 1 && !blk[c + 1]) { sum += A[c + 1]; n++; }
               if (y > 0 && !blk[c - cw]) { sum += A[c - cw]; n++; }
               if (y < ch - 1 && !blk[c + cw]) { sum += A[c + cw]; n++; }
-              const sc = src[c] > 0 ? src[c] : 0;
+              const sc = (src[c] > 0 ? src[c] : 0) + asc[c];
               const t = (sc + sum) / (k + n);
               A[c] += om * (t - A[c]);
               if (A[c] < 1e-6) A[c] = 0; else anyA = true;
@@ -1502,20 +1728,41 @@
     _updatePolarity(dtp) {
       const p = this.p, act = this.active, n = this.nActive, occ = this.occ, off = this.off8, W = this.W;
       const comp = this.comp, Q = this.fanQ, V = this.V, polX = this.polX, polY = this.polY, food = this.food, modeA = this.mode, runA = this.runF;
+      const Nn = this.nut, dormA = this.dorm, starveA = this.starveT, burnA = this.burn, cs = this.cellSize;
       for (let k = 0; k < n; k++) comp[act[k]] = -1;
       const bodies = [];
       for (let k = 0; k < n; k++) {
         const s0 = act[k]; if (comp[s0] >= 0) continue;
         const id = bodies.length; let head = 0, tail = 0; Q[tail++] = s0; comp[s0] = id;
         let m = 0, mx = 0, my = 0, fm = 0, fx = 0, fy = 0, ux = 0, uy = 0, gx = 0, gy = 0, cnt = 0, onFood = 0, md = 0, rn = 0, edge = 0;
+        let ns = 0, dsum = 0, tsum = 0;
         while (head < tail) {
           const i = Q[head++], x = i % W, y = (i / W) | 0, v = V[i], f = this._fan(i) * v;
           m += v; mx += v * x; my += v * y; fm += f; fx += f * x; fy += f * y; ux += polX[i]; uy += polY[i]; cnt++; md += modeA[i]; rn += runA[i]; if (this.Df[i] === 0) edge++;
+          ns += Nn[i]; dsum += dormA[i]; tsum += starveA[i];
           if (food[i] > 0.02) onFood++;
           if (f > 0) { gx += f * (this._attr(i + 1) - this._attr(i - 1)); gy += f * (this._attr(i + W) - this._attr(i - W)); }
           for (let q = 0; q < 8; q++) { const j = i + off[q]; if (occ[j] && comp[j] < 0) { comp[j] = id; Q[tail++] = j; } }
         }
-        const b = { mass: m, cx: mx / (m || 1), cy: my / (m || 1), cells: cnt, hx: 0, hy: 0, feeding: Math.min(1, onFood / p.feedingCells), mode: md / cnt, run: 0, edge };
+        const b = { mass: m, cx: mx / (m || 1), cy: my / (m || 1), cells: cnt, hx: 0, hy: 0, feeding: Math.min(1, onFood / p.feedingCells), mode: md / cnt, run: 0, edge,
+          nutrients: ns, satiety: m > 0 ? ns / (p.nutrientReserve * m) : 0, hunger: 0, dorm: dsum / cnt, starveT: tsum / cnt, burn: 1 };
+        b.hunger = b.satiety >= 1 ? 0 : 1 - b.satiety;
+        // life cycle: a body whose reserve stays empty forms a dormant sclerotium; food (touched,
+        // pipetted, or smelled strongly enough) wakes it up again
+        if (dtp > 0) {
+          const d0 = b.dorm;
+          b.starveT = b.satiety < 0.02 ? b.starveT + dtp : Math.max(0, b.starveT - 4 * dtp);
+          let wake = b.feeding > 0 || b.satiety > 0.08;
+          if (!wake && d0 > 0) { let sm = 0; for (let q = 0; q < tail; q++) { const a = this._attr(Q[q]); if (a > sm) sm = a; } wake = sm > p.wakeSmell; }
+          const target = wake ? 0 : b.starveT > p.dormancyTime || d0 > 0.5 ? 1 : 0;
+          let d1 = d0 + (target - d0) * Math.min(1, dtp / (target > d0 ? 10 : 4));
+          if (d1 < 0.005) d1 = 0; else if (d1 > 0.995) d1 = 1;
+          b.dorm = d1;
+          const ex = (b.cx + 0.5) * cs, ey = (b.cy + 0.5) * cs;
+          if (d0 < 0.5 && d1 >= 0.5) this._emit('dormant', { x: ex, y: ey, mass: m });
+          else if (d0 >= 0.5 && d1 < 0.5) this._emit('awake', { x: ex, y: ey, mass: m });
+        }
+        b.burn = !p.immortal || m > p.minMass ? 1 : 0;
         // migration mode: a strong food gradient or a spontaneous run pushes toward 'lightning'
         let grad = 0;
         if (fm > 1e-6) grad = Math.hypot(gx, gy) / fm;
@@ -1551,29 +1798,51 @@
       const align = this.align, rear = this.rear;
       for (const b of bodies) {
         const relax = 1 - p.feedingSpread * b.feeding;
-        b.P = Math.min(0.98, (p.polarity + p.lightningFocus * b.mode) * relax); b.R = p.rearContraction * relax;
-        b.pace = 1 + p.lightningSpeed * b.mode;
+        // hunger focuses and speeds up the search; dormancy stops growth altogether
+        b.P = Math.min(0.98, (p.polarity + p.lightningFocus * b.mode + p.hungerFocus * b.hunger) * relax);
+        b.R = Math.min(0.9, (p.rearContraction + p.lightningRear * b.mode) * relax);
+        b.pace = (1 + p.lightningSpeed * b.mode + p.hungerSpeed * b.hunger) * (1 - b.dorm);
       }
-      // Remnants that cannot sustain themselves wither: a fragment with no food and no growing edge
-      // that is tiny, or small next to the main body, dries up over a second or two.
+      // Fragments. Mortal: remnants that cannot sustain themselves (no food, no growing edge, small)
+      // dry up. Immortal: nothing dies - crumbs are taken up by the nearest body and small pieces
+      // crawl back toward the main body and fuse with it.
       let withered = false;
       if (bodies.length > 1) {
-        let big = 0;
-        for (const b of bodies) if (b.cells > big) big = b.cells;
-        const lim = Math.max(p.minBodyCells, 0.06 * big);
+        let big = bodies[0];
+        for (const b of bodies) if (b.cells > big.cells) big = b;
         let removed = false;
-        for (const b of bodies) b.doomed = b.feeding === 0 && b.cells < lim && (b.cells < p.minBodyCells || b.edge === 0);
-        for (let k = 0; k < n; k++) {
-          const i = act[k], b = bodies[comp[i]];
-          if (!b.doomed) continue;
-          const v = V[i], keep = b.cells < p.minBodyCells ? 0 : 0.8;  // tiny bits vanish at once
-          const loss = v * (1 - keep);
-          V[i] = v * keep; this.Vs[i] *= keep;
-          this.stats.lost += loss; this.stats.dried = (this.stats.dried || 0) + loss;
-          if (V[i] < 0.5 * p.minThickness) { this.stats.lost += V[i]; this.stats.dried += V[i]; this._clearNode(i); removed = true; }
+        if (p.immortal) {
+          for (const b of bodies) {
+            b.doomed = false;
+            if (b === big || b.feeding > 0) continue;
+            if (b.cells < p.minBodyCells) b.doomed = true;
+            else if (b.cells < 0.3 * big.cells && b.dorm < 0.5) {
+              const dx = big.cx - b.cx, dy = big.cy - b.cy, dl = Math.hypot(dx, dy) || 1;
+              b.hx = dx / dl; b.hy = dy / dl; b.P = 0.95; b.R = 0.6; b.pace = Math.max(b.pace, 1.5); b.homing = true;
+            }
+          }
+          for (let k = 0; k < n; k++) {
+            const i = act[k];
+            if (!occ[i] || !bodies[comp[i]].doomed) continue;
+            const t = this._nearestOccupied(i, 16, null, comp[i]);
+            if (t < 0) continue; // nobody near: the crumb stays (and may go dormant)
+            V[t] += V[i]; Nn[t] += Nn[i]; this._clearNode(i); removed = true;
+          }
+        } else {
+          const lim = Math.max(p.minBodyCells, 0.06 * big.cells);
+          for (const b of bodies) b.doomed = b.feeding === 0 && b.cells < lim && (b.cells < p.minBodyCells || b.edge === 0);
+          for (let k = 0; k < n; k++) {
+            const i = act[k], b = bodies[comp[i]];
+            if (!b.doomed) continue;
+            const v = V[i], keep = b.cells < p.minBodyCells ? 0 : 0.8;  // tiny bits vanish at once
+            const loss = v * (1 - keep);
+            V[i] = v * keep; this.Vs[i] *= keep; Nn[i] *= keep;
+            this.stats.lost += loss; this.stats.dried = (this.stats.dried || 0) + loss;
+            if (V[i] < 0.5 * p.minThickness) { this.stats.lost += V[i]; this.stats.dried += V[i]; this._clearNode(i); removed = true; }
+          }
+          if (removed) withered = true;
         }
         if (removed) {
-          withered = true;
           let w = 0; const remap = new Int32Array(bodies.length);
           for (let b = 0; b < bodies.length; b++) {
             const B = bodies[b];
@@ -1597,6 +1866,7 @@
         align[i] = (1 - b.P + b.P * h * h) * (1 - p.feedingFanDamp * b.feeding);
         rear[i] = c < 0 ? 1 + b.R * c : 1;
         modeA[i] = b.mode; this.pace[i] = b.pace; runA[i] = b.run;
+        dormA[i] = b.dorm; starveA[i] = b.starveT; burnA[i] = b.burn;
       }
       this.bodies = bodies;
       this._bodyEvent(withered);
@@ -1615,7 +1885,7 @@
       const V = this.V, X = this.X, rear = this.rear, align = this.align, Df = this.Df;
       const a = p.oscAmplitude, Fb = this.Fb, fbi = this._fbRefInv, fc = p.frontCompetition, sexp = p.frontStrengthExp;
       const sc = p.sheetCapacity, fbon = p.frontBonus, tcap = p.tubeCapacity, fcap = p.foodCapacity, fhalf = p.foodHalf;
-      const aSoft = p.agentSoft, aPulse = p.agentPulse, fanD = p.fanDepth, ifanD = 1 / fanD;
+      const aSoft = p.agentSoft, aPulse = p.agentPulse, fanD = p.fanDepth, ifanD = 1 / fanD, dorm = this.dorm;
       // slowly varying factors (environment, staleness) are refreshed every 1/15 s
       const env = this.envF, stS = this.staleS, stT = this.staleT, refresh = this.stepCount % this._iv.env === 0;
       for (let k = 0; k < n; k++) {
@@ -1631,7 +1901,7 @@
         const sheet = sc * (ri + fbon * fan * align[i] * (1 - fc + fc * sig)) * stS[i];
         let tube = tcap * C[i] * stT[i] * (0.5 + 0.5 * ri);
         const f = food[i], fd = f > 0 ? (fcap * f) / (f + fhalf) : 0;
-        let amp = a;
+        let amp = a * (1 - dorm[i]); // a dormant sclerotium stops pulsing
         const x = X[i];
         if (x > 0) { let ag = x / (V[i] + 1e-6); if (ag > 1) ag = 1; tube *= 1 + aSoft * ag; amp *= 1 + aPulse * ag; }
         kap[i] = (sheet + tube + fd) * env[i] * (1 - amp * c);
@@ -1652,7 +1922,7 @@
       const cap = Math.max(m, (this._vecCap * 1.5) | 0);
       const F = () => new Float64Array(cap);
       this.cx = F(); this.cb = F(); this.ck = F(); this.cdiag = F(); this.cr = F(); this.cz = F(); this.cd = F(); this.cq = F();
-      this.cout = F(); this.clim = F(); this.cin = F(); this.cinx = F(); this.ciny = F(); this.cconc = F();
+      this.cout = F(); this.clim = F(); this.cin = F(); this.cinx = F(); this.ciny = F(); this.cconc = F(); this.cnconc = F();
       this._vecCap = cap;
     }
 
@@ -1757,19 +2027,24 @@
         eQ[e] = fl;
         if (fl > 0) out[eKA[e]] += fl; else out[eKB[e]] -= fl;
       }
-      const X = this.X, conc = this.cconc;
-      for (let k = 0; k < n; k++) { const i = act[k], v = V[i]; lim[k] = out[k] > v ? v / out[k] : 1; conc[k] = v > 1e-6 ? X[i] / v : 0; }
+      const X = this.X, conc = this.cconc, Nn = this.nut, cn = this.cnconc;
+      for (let k = 0; k < n; k++) {
+        const i = act[k], v = V[i];
+        lim[k] = out[k] > v ? v / out[k] : 1;
+        if (v > 1e-6) { const iv = 1 / v; conc[k] = X[i] * iv; cn[k] = Nn[i] * iv; } else { conc[k] = 0; cn[k] = 0; }
+      }
       const hdt = 0.5 / dt;
       for (let e = 0; e < ne; e++) {
         let fl = eQ[e];
         if (fl === 0) continue;
         const a = eKA[e], b = eKB[e], i = eA[e], j = eB[e];
-        let dx;
-        if (fl > 0) { fl *= lim[a]; inV[b] += fl; inZx[b] += fl * zx[i]; inZy[b] += fl * zy[i]; dx = fl * conc[a]; }
-        else { fl *= lim[b]; inV[a] -= fl; inZx[a] -= fl * zx[j]; inZy[a] -= fl * zy[j]; dx = fl * conc[b]; }
+        let dx, dn;
+        if (fl > 0) { fl *= lim[a]; inV[b] += fl; inZx[b] += fl * zx[i]; inZy[b] += fl * zy[i]; dx = fl * conc[a]; dn = fl * cn[a]; }
+        else { fl *= lim[b]; inV[a] -= fl; inZx[a] -= fl * zx[j]; inZy[a] -= fl * zy[j]; dx = fl * conc[b]; dn = fl * cn[b]; }
         eQ[e] = fl;
         V[i] -= fl; V[j] += fl;
-        X[i] -= dx; X[j] += dx;   // the agent rides with the protoplasm (upwind, conservative)
+        X[i] -= dx; X[j] += dx;   // the agent and the nutrients ride with the protoplasm
+        Nn[i] -= dn; Nn[j] += dn; // (upwind, conservative)
         const f = eDir[e], h = fl * hdt, hx = h * FW_DX[f], hy = h * FW_DY[f];
         jx[i] += hx; jy[i] += hy; jx[j] += hx; jy[j] += hy;
       }
@@ -1779,6 +2054,7 @@
         const i = act[k];
         if (V[i] < 0) V[i] = 0;
         if (X[i] !== 0) { X[i] *= xdec; if (X[i] < 1e-5) X[i] = 0; }
+        if (Nn[i] < 0) Nn[i] = 0;
         const inv = inV[k];
         if (inv > 0 && adv > 0) {
           const m = (adv * inv) / (V[i] + 1e-6), mm = m > 1 ? 1 : m;
@@ -1792,20 +2068,39 @@
     }
 
     // -------------------------------------------------------- eating / metabolism
+    // Digestion & metabolism. Covered food is digested in proportion to the protoplasm on it and
+    // becomes nutrients N (they then ride the streaming, see _applyFluxes). Every cell pays its
+    // upkeep from N; with an empty reserve it burns protoplasm instead (never below the body's
+    // floor when immortal); nutrients above the reserve are turned into new protoplasm.
     _feed(dt) {
-      const p = this.p, act = this.active, n = this.nActive, V = this.V, food = this.food;
-      const met = p.metabolism > 0 ? 1 - p.metabolism * dt : 1;
+      const p = this.p, act = this.active, n = this.nActive, V = this.V, food = this.food, Nn = this.nut, X = this.X;
+      const dorm = this.dorm, burn = this.burn, kind = this.foodKind, st = this.stats;
+      const res = p.nutrientReserve, gr = p.growthRate * dt, up = p.upkeep * dt, sr = p.starveRate * dt;
+      const half = p.foodHalf, eat = p.eatRate * dt, fy = p.foodYield, ag = p.agentRate * dt;
       for (let k = 0; k < n; k++) {
         const i = act[k];
+        let v = V[i], nn = Nn[i];
         const f = food[i];
         if (f > 0) {
-          const fs = f / (f + p.foodHalf);
-          this.X[i] += dt * p.agentRate * fs * (V[i] - this.X[i]); // food saturates protoplasm with agent
-          let e = dt * p.eatRate * V[i] * fs;
-          if (e > f) e = f;
-          food[i] = f - e; this.Asrc[this.coarseIdx[i]] -= e; V[i] += p.foodYield * e; this.stats.eaten += e; this._foodTotal -= e;
+          const fs = f / (f + half);
+          X[i] += ag * fs * (v - X[i]); // food saturates protoplasm with the softening agent
+          let e = eat * FOOD_RATE[kind[i]] * v * fs;
+          if (e >= f) { e = f; kind[i] = 0; }
+          food[i] = f - e; this.Asrc[this.coarseIdx[i]] -= e; this._foodTotal -= e;
+          nn += fy * e; st.eaten += e;
         }
-        if (met !== 1) V[i] *= met;
+        const a = 1 - dorm[i]; // a dormant sclerotium needs (almost) nothing
+        if (a > 0) {
+          const need = up * v * a;
+          if (nn >= need) { nn -= need; st.upkeep += need; }
+          else {
+            st.upkeep += nn; nn = 0;
+            if (burn[i]) { const b = sr * v * a; v -= b; st.burned += b; }
+          }
+          const sur = nn - res * v;
+          if (sur > 0) { const g = sur * gr * a; nn -= g; v += g; st.grown += g; }
+        }
+        V[i] = v; Nn[i] = nn;
       }
     }
 
@@ -1909,9 +2204,15 @@
           }
           loopChecks--;
         }
-        const v = V[i];
-        if (wsum > 0) { for (let m = 0; m < 8; m++) { const j = i + off[m]; if (occ[j]) V[j] += (v * NB_W[m]) / wsum; } }
-        else { const t = this._nearestOccupied(i, 3); if (t >= 0) V[t] += v; else this.stats.lost += v; }
+        const v = V[i], nu = this.nut[i];
+        if (wsum > 0) {
+          for (let m = 0; m < 8; m++) { const j = i + off[m]; if (occ[j]) { const w = NB_W[m] / wsum; V[j] += v * w; this.nut[j] += nu * w; } }
+        } else {
+          const t = this._nearestOccupied(i, p.immortal ? 8 : 3);
+          if (t >= 0) { V[t] += v; this.nut[t] += nu; }
+          else if (p.immortal) continue; // a lone speck stays (it may be taken up later)
+          else this.stats.lost += v;
+        }
         this._clearNode(i); this.stats.died++;
       }
       this._openBigLoop(bigLoop, bigN);
@@ -1958,7 +2259,9 @@
           const s = src[j], V = this.V;
           const v = Math.min(p.seedThickness, V[s] - 0.6 * p.minThickness);
           if (v <= 0) { prog[j] = 0.9; continue; }
+          const vs = V[s], dn = vs > 0 ? this.nut[s] * (v / vs) : 0;
           V[s] -= v; V[j] = v; this.Vs[j] = v; occ[j] = 1; this.C[j] = 0; this.age[j] = 0;
+          this.nut[s] -= dn; this.nut[j] = dn; this.dorm[j] = this.dorm[s]; this.starveT[j] = this.starveT[s]; this.burn[j] = this.burn[s];
           this.zx[j] = this.zx[s]; this.zy[j] = this.zy[s]; P[j] = P[s]; this.Pprev[j] = this.Pprev[s]; this.Ps[j] = this.Ps[s]; this.Df[j] = 0; prog[j] = 0;
           this.polX[j] = this.polX[s]; this.polY[j] = this.polY[s]; this.align[j] = this.align[s]; this.rear[j] = this.rear[s];
           this.comp[j] = this.comp[s]; this.wc[j] = this.wc[s]; this.ws[j] = this.ws[s]; this.omega[j] = this.omega[s]; this.wd[j] = this.wd[s];
@@ -2035,8 +2338,8 @@
       const off = this.off8; let wsum = 0;
       for (let m = 0; m < 8; m++) { const j = best + off[m]; if (occ[j]) wsum += NB_W[m]; }
       if (wsum <= 0) return;
-      const v = V[best];
-      for (let m = 0; m < 8; m++) { const j = best + off[m]; if (occ[j]) V[j] += (v * NB_W[m]) / wsum; }
+      const v = V[best], nu = this.nut[best];
+      for (let m = 0; m < 8; m++) { const j = best + off[m]; if (occ[j]) { const w = NB_W[m] / wsum; V[j] += v * w; this.nut[j] += nu * w; } }
       this._clearNode(best); this.stats.died++;
     }
 
@@ -2074,13 +2377,15 @@
       }
     }
 
-    _nearestOccupied(i, r) {
+    // nearest occupied cell within r (skipping cells flagged in `exclude`, or of body `notComp`)
+    _nearestOccupied(i, r, exclude, notComp) {
       const W = this.W, x0 = i % W, y0 = (i / W) | 0; let best = -1, bd = 1e9;
+      const useComp = notComp != null;
       for (let dy = -r; dy <= r; dy++) {
         const y = y0 + dy; if (y < 0 || y >= this.H) continue;
         for (let dx = -r; dx <= r; dx++) {
           const x = x0 + dx; if (x < 0 || x >= W || (dx === 0 && dy === 0)) continue;
-          const j = y * W + x; if (!this.occ[j]) continue;
+          const j = y * W + x; if (!this.occ[j] || (exclude && exclude[j]) || (useComp && (this.comp[j] === notComp || this.comp[j] < 0))) continue;
           const d = dx * dx + dy * dy; if (d < bd) { bd = d; best = j; }
         }
       }
@@ -2139,7 +2444,8 @@
   // arrays that make up the full simulation state (for toJSON / fromJSON)
   SlimeMold._STATE_ARRAYS = ['occ', 'V', 'Vs', 'C', 'age', 'zx', 'zy', 'P', 'Ps', 'jx', 'jy', 'jxA', 'jyA', 'txx', 'tyy', 'txy',
     'prog', 'Df', 'Fb', 'polX', 'polY', 'align', 'rear', 'comp', 'wall', 'S', 'food', 'Rp', 'Rt', 'R', 'Ac', 'Asrc',
-    'envF', 'staleS', 'staleT', 'lastTouch', 'nextLoopCheck', 'wd', 'wc', 'ws', 'omega', 'thinT', 'X', 'Pprev', 'mode', 'pace', 'runF', 'isAP'];
+    'envF', 'staleS', 'staleT', 'lastTouch', 'nextLoopCheck', 'wd', 'wc', 'ws', 'omega', 'thinT', 'X', 'Pprev', 'mode', 'pace', 'runF', 'isAP',
+    'nut', 'dorm', 'starveT', 'burn', 'foodKind', 'Ascent'];
   SlimeMold.DEFAULTS = DEFAULTS;
   SlimeMold.RENDER_DEFAULTS = RENDER_DEFAULTS;
 
@@ -2151,14 +2457,16 @@
   // The simulation itself is the same code with the same fixed sub-steps, so it behaves exactly
   // like a local one - it just gets a whole CPU core (that is what makes 25x speed possible).
   // ==========================================================================================
-  const SNAP_F32 = ['V', 'Vs', 'C', 'age', 'zx', 'food', 'S', 'jx', 'jy'];
-  const SNAP_U8 = ['occ', 'Df'];
+  const SNAP_F32 = ['V', 'Vs', 'C', 'age', 'zx', 'food', 'S', 'jx', 'jy', 'nut', 'dorm'];
+  const SNAP_U8 = ['occ', 'Df', 'foodKind'];
   const FORWARDED = ['spawn', 'addMass', 'cut', 'cutLine', 'addFood', 'removeFood', 'addWallRect', 'removeWallRect',
-    'addWallCircle', 'removeWallCircle', 'addWallLine', 'clearWalls', 'addRepellent', 'poke', 'clearRepellents'];
+    'addWallCircle', 'removeWallCircle', 'addWallLine', 'clearWalls', 'addRepellent', 'removeRepellent', 'poke', 'clearRepellents',
+    'addScent', 'removeScent', 'feedAt'];
   const WALL_CALLS = { addWallRect: 1, removeWallRect: 1, addWallCircle: 1, removeWallCircle: 1, addWallLine: 1, clearWalls: 1 };
-  const REPEL_CALLS = { addRepellent: 1, poke: 1, clearRepellents: 1 };
-  const EVENT_NAMES = ['foodReached', 'foodEaten', 'bodies', 'extinct'];
-  const EMPTY_I32 = new Int32Array(0);
+  const REPEL_CALLS = { addRepellent: 1, removeRepellent: 1, poke: 1, clearRepellents: 1 };
+  const ID_COUNTERS = { addFood: '_nextFoodId', addRepellent: '_nextRepId', addScent: '_nextScentId' }; // ids the mirror hands out
+  const EVENT_NAMES = ['foodReached', 'foodEaten', 'bodies', 'extinct', 'dormant', 'awake', 'scentFaded'];
+  const EMPTY_I32 = new Int32Array(0), EMPTY_F32 = new Float32Array(0);
 
   function snapBuffers(s) {
     const t = [s.active.buffer];
@@ -2191,7 +2499,7 @@
       } else if (!sim) {
         return;
       } else if (m.t === 'call') {
-        if (m.id) sim._nextFoodId = m.id; // food ids are allocated by the mirror
+        if (m.id) sim[ID_COUNTERS[m.name]] = m.id; // ids are allocated by the mirror
         sim[m.name].apply(sim, m.args);
         dirty = true;
         if (WALL_CALLS[m.name]) wallVer++;
@@ -2240,10 +2548,12 @@
       if (wallVer !== sentWall) { wall = sim.wall.slice(); transfer.push(wall.buffer); sentWall = wallVer; }
       if (repVer !== sentRep || sim._hasTransient || rTransient) { R = sim.R.slice(); transfer.push(R.buffer); sentRep = repVer; rTransient = sim._hasTransient; }
       const foods = [];
-      for (const f of sim._foods.values()) foods.push({ id: f.id, x: f.x, y: f.y, radius: f.radius, initial: f.initial, remaining: f.remaining, reached: f.reached });
+      for (const f of sim._foods.values()) foods.push({ id: f.id, x: f.x, y: f.y, radius: f.radius, kind: f.kind, initial: f.initial, remaining: f.remaining, reached: f.reached });
+      const scents = Array.from(sim._scents.values(), (sc) => Object.assign({}, sc));
+      const repels = Array.from(sim._repels.values(), (r) => ({ id: r.id, x: r.x, y: r.y, radius: r.radius, strength: r.strength }));
       scope.postMessage({
         t: 'snap', s, nActive: n, bb: sim._bb, time: sim.time, stepCount: sim.stepCount, steps, stepMs,
-        bodies: sim.bodies, stats: sim.stats, foods, lastBodyCount: sim._lastBodyCount, wasAlive: sim._wasAlive,
+        bodies: sim.bodies, stats: sim.stats, foods, scents, repels, lastBodyCount: sim._lastBodyCount, wasAlive: sim._wasAlive,
         wall, R, events: events.splice(0, events.length),
       }, transfer);
       steps = 0; want = false; dirty = false;
@@ -2316,6 +2626,8 @@
       Object.assign(this.stats, m.stats);
       this._perf.stepMs = m.stepMs;
       this._foods = new Map(m.foods.map((f) => [f.id, Object.assign(f, { cells: EMPTY_I32 })]));
+      this._scents = new Map(m.scents.map((sc) => [sc.id, sc]));
+      this._repels = new Map(m.repels.map((r) => [r.id, Object.assign(r, { cells: EMPTY_I32, vals: EMPTY_F32 })]));
       this._lastBodyCount = m.lastBodyCount; this._wasAlive = m.wasAlive;
       for (let k = 0; k < m.events.length; k++) this._queue.push(m.events[k]);
       this._stepsSince += m.steps;
@@ -2343,7 +2655,7 @@
       this._state = null;
       // replay everything that was meant for the worker, in order
       for (const m of log) {
-        if (m.t === 'call') { if (m.id) this._nextFoodId = m.id; SlimeMold.prototype[m.name].apply(this, m.args); }
+        if (m.t === 'call') { if (m.id) this[ID_COUNTERS[m.name]] = m.id; SlimeMold.prototype[m.name].apply(this, m.args); }
         else if (m.t === 'frame' && m.dt > 0) {
           const ts = this.p.timeScale; this.p.timeScale = 1;
           SlimeMold.prototype.step.call(this, m.dt);
@@ -2393,8 +2705,11 @@
       if (this._local) return SlimeMold.prototype[name].apply(this, args);
       const msg = { t: 'call', name, args };
       let ret;
-      if (name === 'addFood') { msg.id = this._nextFoodId++; ret = msg.id; }
+      const key = ID_COUNTERS[name];
+      if (key) { msg.id = this[key]++; ret = msg.id; }
       else if (name === 'removeFood') ret = this._foods.has(args[0]);
+      else if (name === 'removeRepellent') ret = this._repels.has(args[0]);
+      else if (name === 'removeScent') ret = this._scents.has(args[0]);
       this._send(msg);
       return ret;
     };
