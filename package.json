@@ -1,0 +1,15 @@
+{
+  "name": "slime-mold",
+  "version": "1.0.0",
+  "description": "Real-time Physarum polycephalum (slime mold) simulation for games: pulsation, shuttle streaming, adaptive vein networks, foraging.",
+  "main": "slime-mold.js",
+  "files": [
+    "slime-mold.js"
+  ],
+  "scripts": {
+    "test": "node --test test/slime-mold.test.js"
+  },
+  "engines": {
+    "node": ">=18"
+  }
+}

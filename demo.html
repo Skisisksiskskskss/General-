@@ -1,0 +1,314 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Physarum Plate</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=Space+Grotesk:wght@500;600&display=swap">
+<style>
+  /* Layout: one-screen lab bench. The agar plate (canvas) fills the bench; a tool rail and an
+     instrument readout sit above it and wrap on narrow screens. Single dark look by design. */
+  :root {
+    --bench: #100e0b;
+    --agar: #16130f;
+    --panel: #1c1813;
+    --line: #352d22;
+    --text: #ece3cc;
+    --muted: #9b907a;
+    --plasmodium: #f5c21b;
+    --plasmodium-ink: #1a1405;
+    --font-display: "Space Grotesk", "Segoe UI", system-ui, sans-serif;
+    --font-data: "IBM Plex Mono", ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
+    --font-body: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    color-scheme: dark;
+  }
+  html, body { height: 100%; }
+  body {
+    margin: 0; background: var(--bench); color: var(--text); font: 14px/1.45 var(--font-body);
+    display: flex; flex-direction: column; overflow: hidden;
+    padding-left: max(16px, env(safe-area-inset-left, 0px));
+    padding-right: max(16px, env(safe-area-inset-right, 0px));
+    padding-block: 12px; box-sizing: border-box; gap: 10px;
+  }
+  header { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 18px; }
+  h1 { font: 600 18px/1.1 var(--font-display); letter-spacing: 0.01em; margin: 0; text-wrap: balance; }
+  h1 em { font-style: normal; color: var(--plasmodium); }
+  .sub { color: var(--muted); font-size: 12.5px; }
+  .rail { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+  .rail .sep { width: 1px; height: 22px; background: var(--line); margin: 0 4px; }
+  button, select {
+    font: 500 12.5px/1 var(--font-body); color: var(--text); background: var(--panel);
+    border: 1px solid var(--line); border-radius: 6px; padding: 7px 10px; cursor: pointer;
+  }
+  button:hover, select:hover { border-color: #5a4d39; }
+  button:focus-visible, select:focus-visible { outline: 2px solid var(--plasmodium); outline-offset: 1px; }
+  button[aria-pressed="true"] { background: var(--plasmodium); color: var(--plasmodium-ink); border-color: var(--plasmodium); }
+  button kbd { font: 500 10.5px var(--font-data); opacity: 0.55; margin-left: 5px; }
+  .plate {
+    position: relative; flex: 1; min-height: 0; display: flex; align-items: center; justify-content: center;
+  }
+  canvas {
+    display: block; border-radius: 10px; background: var(--agar); touch-action: none;
+    box-shadow: 0 0 0 1px var(--line), 0 18px 50px rgba(0, 0, 0, 0.45); cursor: crosshair;
+    max-width: 100%;
+  }
+  .readout {
+    display: flex; flex-wrap: wrap; gap: 4px 16px; font: 12px/1.3 var(--font-data); color: var(--muted);
+    font-variant-numeric: tabular-nums;
+  }
+  .readout b { color: var(--text); font-weight: 500; }
+  .pulse-dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: var(--plasmodium); vertical-align: 0; margin-right: 5px; }
+  .legend { color: var(--muted); font-size: 12px; display: flex; flex-wrap: wrap; gap: 4px 14px; }
+  .legend i { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 5px; vertical-align: -1px; }
+  .toasts { position: absolute; right: 12px; bottom: 12px; display: flex; flex-direction: column; gap: 6px; align-items: flex-end; pointer-events: none; }
+  .toast { font: 12px var(--font-data); background: rgba(28, 24, 19, 0.92); border: 1px solid var(--line); border-radius: 6px; padding: 6px 9px; transition: opacity 0.6s; }
+  .paused-tag { position: absolute; left: 50%; top: 14px; transform: translateX(-50%); font: 500 12px var(--font-data); background: rgba(28, 24, 19, 0.92); border: 1px solid var(--line); border-radius: 6px; padding: 5px 10px; }
+  @media (max-width: 640px) { .sub, .legend { display: none; } button kbd { display: none; } }
+  @media (prefers-reduced-motion: reduce) { .toast { transition: none; } }
+</style>
+</head>
+<body>
+<header>
+  <h1><em>Physarum</em> plate</h1>
+  <span class="sub">A living slime mold on agar. Feed it, wall it in, shine light on it, cut it.</span>
+</header>
+
+<div class="rail" role="toolbar" aria-label="Tools">
+  <button data-tool="food" aria-pressed="true">Oat flake<kbd>1</kbd></button>
+  <button data-tool="wall">Wall<kbd>2</kbd></button>
+  <button data-tool="erase">Erase wall<kbd>3</kbd></button>
+  <button data-tool="light">Light<kbd>4</kbd></button>
+  <button data-tool="poke">Poke<kbd>5</kbd></button>
+  <button data-tool="cut">Cut<kbd>6</kbd></button>
+  <button data-tool="spawn">Inoculate<kbd>7</kbd></button>
+  <span class="sep" aria-hidden="true"></span>
+  <button id="pause">Pause<kbd>Space</kbd></button>
+  <button id="speed" title="Simulation speed">Speed 1×</button>
+  <button id="particles" aria-pressed="true">Streaming<kbd>T</kbd></button>
+  <label class="sub" for="scene" style="display:inline">Scene</label>
+  <select id="scene">
+    <option value="forage">Foraging plate</option>
+    <option value="network">Food network</option>
+    <option value="maze">Maze</option>
+    <option value="light">Light avoidance</option>
+    <option value="open">Empty plate</option>
+  </select>
+  <button id="reset">Reset<kbd>R</kbd></button>
+</div>
+
+<div class="plate" id="plate">
+  <canvas id="c" aria-label="Simulated agar plate with a slime mold"></canvas>
+  <div class="toasts" id="toasts" aria-live="polite"></div>
+  <div class="paused-tag" id="pausedTag" hidden>Paused</div>
+</div>
+
+<div class="readout" id="readout">
+  <span><span class="pulse-dot" id="pulseDot"></span>t <b id="rTime">0</b> s</span>
+  <span>mass <b id="rMass">0</b></span>
+  <span>area <b id="rArea">0</b> cells</span>
+  <span>bodies <b id="rBodies">0</b></span>
+  <span>eaten <b id="rEaten">0</b></span>
+  <span>period <b id="rPeriod">2.4</b> s</span>
+  <span>sim <b id="rMs">0</b> ms/step</span>
+  <span><b id="rFps">0</b> fps</span>
+</div>
+<div class="legend">
+  <span><i style="background:#f5c21b"></i>plasmodium (brightness waves = contractions)</span>
+  <span><i style="background:#60522a"></i>slime trail (avoided)</span>
+  <span><i style="background:#dec796"></i>oat flake</span>
+  <span><i style="background:#424039"></i>wall</span>
+  <span><i style="background:#5d4a95"></i>light</span>
+</div>
+
+<script src="slime-mold.js"></script>
+<script>
+(() => {
+  'use strict';
+  const WORLD_W = 960, WORLD_H = 640;
+  const canvas = document.getElementById('c');
+  const ctx = canvas.getContext('2d');
+  const plate = document.getElementById('plate');
+  let slime, particles, lights = [];
+  let tool = 'food', paused = false, speedIdx = 0, showParticles = true;
+  const speeds = [1, 2, 4];
+
+  // ------------------------------------------------------------------ scenes
+  function build(scene) {
+    // the maze needs a longer-range smell so the food can be detected around the baffles
+    slime = new SlimeMold({ width: WORLD_W, height: WORLD_H, seed: (Math.random() * 1e9) | 0, attractRange: scene === 'maze' ? 100 : 40 });
+    lights = [];
+    const r = () => slime.rand();
+    if (scene === 'forage') {
+      slime.spawn(170, 330, { radius: 46 });
+      const spots = [[520, 150], [700, 420], [430, 520], [820, 170], [300, 120]];
+      for (const [x, y] of spots) slime.addFood(x + (r() - 0.5) * 40, y + (r() - 0.5) * 40, { radius: 16 });
+    } else if (scene === 'network') {
+      slime.spawn(480, 320, { radius: 60, mass: 1300 });
+      for (let k = 0; k < 9; k++) {
+        const a = (k / 9) * Math.PI * 2 + r() * 0.4, d = 170 + r() * 90;
+        slime.addFood(480 + Math.cos(a) * d * 1.35, 320 + Math.sin(a) * d * 0.95, { radius: 14 });
+      }
+    } else if (scene === 'maze') {
+      // two baffles make an S-shaped path to the food
+      slime.addWallRect(0, 0, WORLD_W, 40); slime.addWallRect(0, WORLD_H - 40, WORLD_W, 40);
+      slime.addWallRect(330, 40, 22, 400);
+      slime.addWallRect(610, WORLD_H - 440, 22, 400);
+      slime.spawn(150, 220, { radius: 50, mass: 700 });
+      slime.addFood(830, 470, { radius: 26, amount: 1.5 });
+    } else if (scene === 'light') {
+      slime.spawn(170, 320, { radius: 46 });
+      addLight(480, 320, 130);
+      slime.addFood(820, 320, { radius: 20 });
+    } else {
+      slime.spawn(480, 320, { radius: 46 });
+    }
+    slime.on('foodReached', () => toast('Reached an oat flake'));
+    slime.on('foodEaten', () => toast('Oat flake consumed'));
+    slime.on('bodies', (e) => toast(e.count > e.previous ? `Split into ${e.count} bodies` : e.count > 0 ? (e.count === 1 ? 'Bodies fused' : `${e.count} bodies`) : ''));
+    slime.on('extinct', () => toast('The plasmodium is gone. Inoculate a new one (7).'));
+    particles = new SlimeMold.StreamParticles(slime, { count: 900 });
+    if (scene === 'maze' && speedIdx === 0) setSpeed(1); // the maze takes a few minutes at 1x
+    slime.params.timeScale = speeds[speedIdx];
+  }
+
+  function addLight(x, y, radius) {
+    slime.addRepellent(x, y, { radius, strength: 1 });
+    lights.push({ x, y, radius });
+  }
+
+  // ------------------------------------------------------------------ canvas sizing
+  let scale = 1, dpr = 1;
+  function resize() {
+    const box = plate.getBoundingClientRect();
+    const s = Math.min(box.width / WORLD_W, box.height / WORLD_H);
+    scale = Math.max(0.1, s);
+    dpr = Math.min(2, window.devicePixelRatio || 1);
+    const cssW = Math.floor(WORLD_W * scale), cssH = Math.floor(WORLD_H * scale);
+    canvas.style.width = cssW + 'px'; canvas.style.height = cssH + 'px';
+    canvas.width = Math.floor(cssW * dpr); canvas.height = Math.floor(cssH * dpr);
+  }
+  window.addEventListener('resize', resize);
+
+  // ------------------------------------------------------------------ input
+  function toWorld(ev) {
+    const rect = canvas.getBoundingClientRect();
+    return { x: ((ev.clientX - rect.left) / rect.width) * WORLD_W, y: ((ev.clientY - rect.top) / rect.height) * WORLD_H };
+  }
+  let dragging = false, last = null;
+  canvas.addEventListener('pointerdown', (ev) => {
+    canvas.setPointerCapture(ev.pointerId);
+    dragging = true; const p = toWorld(ev); last = p;
+    applyTool(p, p, true);
+  });
+  canvas.addEventListener('pointermove', (ev) => {
+    if (!dragging) return;
+    const p = toWorld(ev);
+    if (Math.hypot(p.x - last.x, p.y - last.y) < 6) return;
+    applyTool(last, p, false); last = p;
+  });
+  const endDrag = () => { dragging = false; last = null; };
+  canvas.addEventListener('pointerup', endDrag);
+  canvas.addEventListener('pointercancel', endDrag);
+
+  function applyTool(a, b, first) {
+    switch (tool) {
+      case 'food': if (first) slime.addFood(b.x, b.y, { radius: 16 }); break;
+      case 'wall': slime.addWallLine(a.x, a.y, b.x, b.y, 14); break;
+      case 'erase': slime.removeWallCircle(b.x, b.y, 22); break;
+      case 'light': if (first) addLight(b.x, b.y, 70); break;
+      case 'poke': if (first) slime.poke(b.x, b.y, { radius: 40, strength: 2 }); break;
+      case 'cut': slime.cutLine(a.x, a.y, b.x, b.y, 10); break;
+      case 'spawn': if (first) slime.spawn(b.x, b.y, { radius: 28 }); break;
+    }
+  }
+
+  function setTool(t) {
+    tool = t;
+    for (const btn of document.querySelectorAll('[data-tool]')) btn.setAttribute('aria-pressed', String(btn.dataset.tool === t));
+  }
+  for (const btn of document.querySelectorAll('[data-tool]')) btn.addEventListener('click', () => setTool(btn.dataset.tool));
+  const pauseBtn = document.getElementById('pause'), pausedTag = document.getElementById('pausedTag');
+  function togglePause() { paused = !paused; pauseBtn.firstChild.textContent = paused ? 'Resume' : 'Pause'; pausedTag.hidden = !paused; }
+  pauseBtn.addEventListener('click', togglePause);
+  const speedBtn = document.getElementById('speed');
+  function setSpeed(idx) { speedIdx = idx; if (slime) slime.params.timeScale = speeds[idx]; speedBtn.textContent = `Speed ${speeds[idx]}×`; }
+  speedBtn.addEventListener('click', () => setSpeed((speedIdx + 1) % speeds.length));
+  const partBtn = document.getElementById('particles');
+  function toggleParticles() { showParticles = !showParticles; partBtn.setAttribute('aria-pressed', String(showParticles)); }
+  partBtn.addEventListener('click', toggleParticles);
+  const sceneSel = document.getElementById('scene');
+  sceneSel.addEventListener('change', () => build(sceneSel.value));
+  document.getElementById('reset').addEventListener('click', () => build(sceneSel.value));
+  window.addEventListener('keydown', (ev) => {
+    if (ev.target.tagName === 'SELECT') return;
+    const tools = ['food', 'wall', 'erase', 'light', 'poke', 'cut', 'spawn'];
+    if (ev.key >= '1' && ev.key <= '7') setTool(tools[+ev.key - 1]);
+    else if (ev.key === ' ') { ev.preventDefault(); togglePause(); }
+    else if (ev.key === 'r' || ev.key === 'R') build(sceneSel.value);
+    else if (ev.key === 't' || ev.key === 'T') toggleParticles();
+  });
+
+  // ------------------------------------------------------------------ toasts
+  const toasts = document.getElementById('toasts');
+  function toast(msg) {
+    if (!msg) return;
+    const el = document.createElement('div'); el.className = 'toast'; el.textContent = msg;
+    toasts.appendChild(el);
+    setTimeout(() => { el.style.opacity = '0'; }, 2600);
+    setTimeout(() => el.remove(), 3300);
+    while (toasts.children.length > 4) toasts.firstChild.remove();
+  }
+
+  // ------------------------------------------------------------------ main loop
+  const $ = (id) => document.getElementById(id);
+  let lastT = performance.now(), fpsAcc = 0, fpsN = 0, msAcc = 0, msN = 0, hudT = 0;
+  function frame(now) {
+    const dt = Math.min(0.1, (now - lastT) / 1000); lastT = now;
+    if (!paused) {
+      const t0 = performance.now();
+      const n = slime.step(dt);
+      if (n) { msAcc += (performance.now() - t0) / n; msN++; }
+      if (showParticles) particles.update(dt);
+    }
+    // plate
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    slime.draw(ctx, { width: canvas.width, height: canvas.height, resolution: 2 });
+    const s = canvas.width / WORLD_W;
+    // light zones: violet wash
+    for (const L of lights) {
+      const g = ctx.createRadialGradient(L.x * s, L.y * s, 0, L.x * s, L.y * s, L.radius * s);
+      g.addColorStop(0, 'rgba(132, 104, 214, 0.3)'); g.addColorStop(0.7, 'rgba(132, 104, 214, 0.12)'); g.addColorStop(1, 'rgba(132, 104, 214, 0)');
+      ctx.fillStyle = g; ctx.beginPath(); ctx.arc(L.x * s, L.y * s, L.radius * s, 0, Math.PI * 2); ctx.fill();
+    }
+    if (showParticles) particles.draw(ctx, { scale: s });
+    // HUD (4x per second)
+    fpsAcc += dt; fpsN++; hudT += dt;
+    if (hudT > 0.25) {
+      const st = slime.getStats();
+      $('rTime').textContent = st.time.toFixed(0);
+      $('rMass').textContent = st.mass.toFixed(0);
+      $('rArea').textContent = st.cells;
+      $('rBodies').textContent = st.bodies;
+      $('rEaten').textContent = st.eaten.toFixed(0);
+      $('rPeriod').textContent = slime.params.period.toFixed(1);
+      $('rMs').textContent = msN ? (msAcc / msN).toFixed(2) : '–';
+      $('rFps').textContent = (fpsN / fpsAcc).toFixed(0);
+      fpsAcc = 0; fpsN = 0; msAcc = 0; msN = 0; hudT = 0;
+    }
+    // pulse indicator follows the body's average contraction
+    const b = slime.getBodies()[0];
+    const pz = b ? slime.pulseAt(b.x, b.y) : 0;
+    $('pulseDot').style.opacity = String(0.45 + 0.55 * (0.5 - 0.5 * pz));
+    requestAnimationFrame(frame);
+  }
+
+  build('forage');
+  resize();
+  requestAnimationFrame(frame);
+})();
+</script>
+</body>
+</html>

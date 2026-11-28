@@ -1,0 +1,219 @@
+// Run with:  node --test test/
+'use strict';
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const SlimeMold = require('../slime-mold.js');
+
+function run(sim, seconds) { for (let s = 0, n = Math.round(seconds * 60); s < n; s++) sim._substep(); sim._dispatch(); }
+function assertFinite(sim) {
+  for (let k = 0; k < sim.nActive; k++) {
+    const i = sim.active[k];
+    assert.ok(Number.isFinite(sim.V[i]) && Number.isFinite(sim.P[i]) && Number.isFinite(sim.zx[i]) && Number.isFinite(sim.C[i]), `non-finite state at cell ${i}`);
+  }
+}
+const dist = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
+
+test('exports work for CommonJS and globalThis', () => {
+  assert.equal(typeof SlimeMold, 'function');
+  assert.equal(SlimeMold.SlimeMold, SlimeMold);
+  assert.equal(typeof SlimeMold.StreamParticles, 'function');
+  assert.equal(globalThis.SlimeMold, SlimeMold);
+});
+
+test('world units map onto the grid', () => {
+  const sim = new SlimeMold({ width: 400, height: 300, cellSize: 4 });
+  assert.equal(sim.W, 100); assert.equal(sim.H, 75);
+  assert.ok(sim.isWall(1, 1), 'border is solid');
+  assert.ok(!sim.isWall(200, 150));
+  const m = sim.spawn(200, 150, { radius: 20, mass: 100 });
+  assert.equal(m, 100);
+  assert.ok(sim.isOccupied(200, 150));
+  assert.ok(sim.thicknessAt(200, 150) > 0.3);
+  assert.ok(!sim.isOccupied(20, 20));
+});
+
+test('protoplasm is conserved without food or metabolism', () => {
+  const sim = new SlimeMold({ width: 480, height: 360, seed: 2 });
+  sim.spawn(240, 180, { radius: 40, mass: 400 });
+  run(sim, 60);
+  assert.ok(Math.abs(sim.totalMass() - 400) / 400 < 1e-3, `mass drifted to ${sim.totalMass()}`);
+  assertFinite(sim);
+});
+
+test('a single body stays connected and keeps migrating', () => {
+  const sim = new SlimeMold({ width: 640, height: 480, seed: 4 });
+  sim.spawn(320, 240, { radius: 40, mass: 450 });
+  const start = { x: 320, y: 240 };
+  run(sim, 90);
+  const bodies = sim.getBodies();
+  assert.equal(bodies.length, 1, 'body split without being cut');
+  assert.ok(dist(bodies[0], start) > 60, `body barely moved (${dist(bodies[0], start).toFixed(1)})`);
+  assertFinite(sim);
+});
+
+test('the body pulsates (thickness oscillates with the contraction rhythm)', () => {
+  const sim = new SlimeMold({ width: 480, height: 360, seed: 5 });
+  sim.spawn(240, 180, { radius: 40, mass: 450 });
+  run(sim, 30);
+  const cells = Array.from(sim.active.subarray(0, sim.nActive));
+  const min = new Map(), max = new Map();
+  for (let s = 0; s < Math.round(2 * sim.params.period * 60); s++) {
+    sim._substep();
+    for (const i of cells) if (sim.occ[i]) { const v = sim.V[i]; min.set(i, Math.min(min.get(i) ?? v, v)); max.set(i, Math.max(max.get(i) ?? v, v)); }
+  }
+  const amps = [];
+  for (const i of cells) if (sim.occ[i] && min.has(i)) amps.push((max.get(i) - min.get(i)) / (max.get(i) + min.get(i)));
+  amps.sort((a, b) => a - b);
+  const median = amps[amps.length >> 1];
+  assert.ok(median > 0.05, `median relative pulsation too small: ${median}`);
+  assert.ok(median < 0.6, `pulsation unrealistically large: ${median}`);
+});
+
+test('finds, reaches and eats food; mass grows; events fire', () => {
+  const sim = new SlimeMold({ width: 640, height: 400, seed: 6 });
+  sim.spawn(120, 200, { radius: 40, mass: 450 });
+  const id = sim.addFood(420, 200, { radius: 20 });
+  const seen = [];
+  sim.on('foodReached', (e) => seen.push(['reached', e.id]));
+  sim.on('foodEaten', (e) => seen.push(['eaten', e.id]));
+  let t = 0;
+  while (t < 300 && !seen.some((e) => e[0] === 'eaten')) { run(sim, 1); t += 1; } // run() dispatches events
+  assert.ok(seen.some((e) => e[0] === 'reached' && e[1] === id), 'food never reached');
+  assert.ok(seen.some((e) => e[0] === 'eaten' && e[1] === id), 'food never fully eaten');
+  assert.equal(sim.getFood(id), null, 'eaten food is removed');
+  assert.ok(sim.totalMass() > 450 + 0.8 * sim.stats.eaten * sim.params.foodYield - 1, 'eaten food did not become protoplasm');
+  assertFinite(sim);
+});
+
+test('avoids a repellent zone (light)', () => {
+  const sim = new SlimeMold({ width: 640, height: 400, seed: 7 });
+  sim.spawn(160, 200, { radius: 40, mass: 450 });
+  sim.addRepellent(400, 200, { radius: 120, strength: 1 });
+  let inside = 0, samples = 0;
+  for (let k = 0; k < 120; k++) {
+    run(sim, 1);
+    for (let j = 0; j < sim.nActive; j++) {
+      const i = sim.active[j], x = ((i % sim.W) + 0.5) * 4, y = (((i / sim.W) | 0) + 0.5) * 4;
+      samples++; if (Math.hypot(x - 400, y - 200) < 80) inside++;
+    }
+  }
+  assert.ok(inside / samples < 0.03, `spent ${(100 * inside / samples).toFixed(1)}% of its area in the core of the light`);
+});
+
+test('walls block growth and displaced protoplasm is conserved', () => {
+  const sim = new SlimeMold({ width: 480, height: 360, seed: 8 });
+  sim.spawn(240, 180, { radius: 40, mass: 400 });
+  run(sim, 5);
+  const before = sim.totalMass();
+  sim.addWallRect(230, 100, 20, 160); // drop a wall right through the body
+  assert.ok(Math.abs(sim.totalMass() - before) < 1e-3, 'wall placement destroyed protoplasm');
+  run(sim, 40);
+  for (let k = 0; k < sim.nActive; k++) assert.equal(sim.wall[sim.active[k]], 0, 'organism inside a wall');
+  assertFinite(sim);
+});
+
+test('cutting severs the body; mass removed is reported', () => {
+  const sim = new SlimeMold({ width: 480, height: 360, seed: 9 });
+  sim.spawn(240, 180, { radius: 60, mass: 600 });
+  run(sim, 2);
+  const m0 = sim.totalMass();
+  const removed = sim.cutLine(240, 0, 240, 360, 12);
+  assert.ok(removed > 0);
+  assert.ok(Math.abs(sim.totalMass() - (m0 - removed)) < 1e-3);
+  run(sim, 1);
+  assert.ok(sim.getBodies().length >= 2, 'cut did not split the body');
+  run(sim, 30);
+  assertFinite(sim);
+});
+
+test('two bodies fuse when they meet', () => {
+  const sim = new SlimeMold({ width: 480, height: 300, seed: 10 });
+  sim.spawn(170, 150, { radius: 30, mass: 300 });
+  sim.spawn(310, 150, { radius: 30, mass: 300 });
+  sim.addFood(240, 150, { radius: 16 });
+  run(sim, 1);
+  assert.equal(sim.getBodies().length, 2);
+  run(sim, 120);
+  assert.equal(sim.getBodies().length, 1, 'bodies never fused');
+});
+
+test('deterministic for identical seeds and calls', () => {
+  const make = () => { const s = new SlimeMold({ width: 400, height: 300, seed: 11 }); s.spawn(150, 150, { radius: 30 }); s.addFood(300, 120, { radius: 12 }); return s; };
+  const a = make(), b = make();
+  run(a, 20); run(b, 20);
+  assert.deepEqual(Array.from(a.V), Array.from(b.V));
+});
+
+test('toJSON / fromJSON restores an exact, continuing simulation', () => {
+  const a = new SlimeMold({ width: 400, height: 300, seed: 12 });
+  a.spawn(120, 150, { radius: 30 }); a.addFood(300, 100, { radius: 12 }); a.addWallLine(200, 180, 260, 280, 10);
+  a.addRepellent(250, 220, { radius: 30 }); a.poke(120, 150, { radius: 10 });
+  run(a, 25);
+  const b = SlimeMold.fromJSON(JSON.parse(JSON.stringify(a.toJSON())));
+  run(a, 20); run(b, 20);
+  assert.deepEqual(Array.from(b.V), Array.from(a.V));
+  assert.deepEqual(b.getFoods(), a.getFoods());
+});
+
+test('step() is frame-rate independent and clamps long frames', () => {
+  const sim = new SlimeMold({ width: 320, height: 240 });
+  sim.spawn(160, 120, { radius: 30 });
+  let n = 0;
+  for (let k = 0; k < 120; k++) n += sim.step(1 / 120); // 1 s at 120 fps
+  assert.ok(Math.abs(n - 60) <= 1, `expected ~60 sub-steps, got ${n}`);
+  assert.equal(sim.step(5), sim.params.maxSubsteps, 'a 5 s hitch must be clamped');
+  sim.params.timeScale = 2;
+  const t0 = sim.time; sim.step(0.5);
+  assert.ok(sim.time - t0 <= sim.params.maxSubsteps * sim.params.dt + 1e-9);
+});
+
+test('rendering produces an image of the requested size', () => {
+  const sim = new SlimeMold({ width: 320, height: 240 });
+  sim.spawn(160, 120, { radius: 30 });
+  sim.addFood(260, 60, { radius: 12 });
+  run(sim, 3);
+  const img = { width: 160, height: 120, data: new Uint8ClampedArray(160 * 120 * 4) };
+  sim.renderToImageData(img);
+  const c = ((60 * 160) + 80) * 4; // centre pixel lies inside the body
+  assert.ok(img.data[c] > 150 && img.data[c + 1] > 100, 'body colour missing at the centre');
+  const t = { width: 160, height: 120, data: new Uint8ClampedArray(160 * 120 * 4) };
+  sim.renderToImageData(t, { transparent: true, showSlime: false, showWalls: false, showFood: false });
+  assert.equal(t.data[(5 * 160 + 5) * 4 + 3], 0, 'empty pixels should be transparent');
+});
+
+test('queries: flow, pulse, stats, bounds, fields', () => {
+  const sim = new SlimeMold({ width: 400, height: 300, seed: 13 });
+  sim.spawn(200, 150, { radius: 40 });
+  run(sim, 10);
+  const f = sim.flowAt(200, 150);
+  assert.ok(Number.isFinite(f.x) && Number.isFinite(f.y));
+  const p = sim.pulseAt(200, 150);
+  assert.ok(p >= -1 && p <= 1);
+  const st = sim.getStats();
+  assert.ok(st.cells > 0 && st.mass > 0 && st.bodies === 1);
+  const b = sim.getBounds();
+  assert.ok(b && b.minX < b.maxX && b.minY < b.maxY);
+  const fields = sim.getFields();
+  assert.equal(fields.thickness.length, fields.width * fields.height);
+});
+
+test('stress: random interactions never produce NaN or lose protoplasm silently', () => {
+  const sim = new SlimeMold({ width: 480, height: 360, seed: 14 });
+  sim.spawn(240, 180, { radius: 50, mass: 600 });
+  let removed = 0, added = 600;
+  for (let k = 0; k < 60; k++) {
+    const x = 40 + sim.rand() * 400, y = 40 + sim.rand() * 280;
+    switch (k % 6) {
+      case 0: sim.addFood(x, y, { radius: 10 }); break;
+      case 1: sim.addWallCircle(x, y, 12); break;
+      case 2: removed += sim.cut(x, y, 10); break;
+      case 3: sim.poke(x, y, { radius: 20 }); break;
+      case 4: added += sim.spawn(x, y, { radius: 12, mass: 20 }); break;
+      case 5: sim.removeWallCircle(x, y, 20); break;
+    }
+    run(sim, 1);
+    assertFinite(sim);
+  }
+  const expected = added - removed + sim.stats.eaten * sim.params.foodYield - sim.stats.lost;
+  assert.ok(Math.abs(sim.totalMass() - expected) / expected < 2e-3, `mass ${sim.totalMass()} vs expected ${expected}`);
+});
