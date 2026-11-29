@@ -1,0 +1,688 @@
+<title>1-100</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,400..900&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;600&family=Kalam:wght@400;700&display=swap">
+<style>
+/* Layout: one reading column on a whiteboard; the 1-100 tape measure is the spine of every course */
+:root{
+  --paper:#F4F6F9; --surface:#FFFFFF; --ink:#151B2C; --muted:#5A6378; --line:#D9DEE7; --line-2:#BCC4D3;
+  --accent:#2448E0; --accent-ink:#FFFFFF; --accent-soft:#E7ECFF;
+  --good:#1B8048; --good-soft:#E2F3E9; --bad:#C2352A; --bad-soft:#FBE6E3; --warn:#8F5500; --warn-soft:#FFF0D6;
+  --m-ink:#151B2C; --m-blue:#2448E0; --m-red:#D0392D; --m-green:#1D8A4C; --m-orange:#D97400; --m-purple:#7440CC; --m-gray:#8790A3;
+  --sq-l:#E9ECF2; --sq-d:#93A2BF; --pc-w:#FFFFFF; --pc-b:#151B2C; --hl:rgba(255,190,0,.5); --arrow:#E07B00;
+  --code-bg:#151B2C; --code-fg:#E8EBF1;
+  --f-display:"Archivo",system-ui,sans-serif; --f-body:"Inter",system-ui,sans-serif;
+  --f-hand:"Kalam","Comic Sans MS",cursive; --f-mono:"JetBrains Mono",ui-monospace,monospace;
+}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){
+  --paper:#0F131A; --surface:#161B24; --ink:#E8EBF1; --muted:#9AA3B5; --line:#283040; --line-2:#3A4457;
+  --accent:#8AA2FF; --accent-ink:#0F131A; --accent-soft:#1D2747;
+  --good:#5CC98B; --good-soft:#12301F; --bad:#FF8278; --bad-soft:#3A1916; --warn:#F2B451; --warn-soft:#38280E;
+  --m-ink:#E8EBF1; --m-blue:#8AA2FF; --m-red:#FF8278; --m-green:#5CC98B; --m-orange:#FFB054; --m-purple:#C29BFF; --m-gray:#8F98AB;
+  --code-bg:#0A0D12; color-scheme:dark}}
+:root[data-theme="dark"]{
+  --paper:#0F131A; --surface:#161B24; --ink:#E8EBF1; --muted:#9AA3B5; --line:#283040; --line-2:#3A4457;
+  --accent:#8AA2FF; --accent-ink:#0F131A; --accent-soft:#1D2747;
+  --good:#5CC98B; --good-soft:#12301F; --bad:#FF8278; --bad-soft:#3A1916; --warn:#F2B451; --warn-soft:#38280E;
+  --m-ink:#E8EBF1; --m-blue:#8AA2FF; --m-red:#FF8278; --m-green:#5CC98B; --m-orange:#FFB054; --m-purple:#C29BFF; --m-gray:#8F98AB;
+  --code-bg:#0A0D12; color-scheme:dark}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+body{background:var(--paper);color:var(--ink);font:16px/1.55 var(--f-body)}
+body::before{content:"";position:fixed;inset:0 0 auto;height:env(safe-area-inset-top,0px);z-index:10;background:var(--paper)}
+.wrap{max-width:880px;margin:0 auto;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
+.top{position:sticky;top:env(safe-area-inset-top,0px);z-index:20;background:var(--paper);border-bottom:1px solid var(--line)}
+.top-in{display:flex;align-items:center;justify-content:space-between;gap:12px;padding-block:10px}
+.brand{all:unset;cursor:pointer;font:800 24px/1 var(--f-display);font-stretch:125%;letter-spacing:-.01em}
+.brand span{color:var(--accent)}
+.top-actions{display:flex;gap:8px;align-items:center}
+main{padding-block:28px 96px}
+h1,h2,h3{font-family:var(--f-display);font-stretch:108%;line-height:1.1;text-wrap:balance;margin:0}
+h1{font-size:clamp(30px,5.4vw,44px);font-weight:780;letter-spacing:-.015em}
+h2{font-size:24px;font-weight:720}
+h3{font-size:18px;font-weight:680}
+p{margin:0}
+.muted{color:var(--muted)}
+.note{font-size:13px;color:var(--muted)}
+.eyebrow{font:600 12px/1 var(--f-body);letter-spacing:.12em;text-transform:uppercase;color:var(--muted)}
+.mono{font-family:var(--f-mono);font-variant-numeric:tabular-nums}
+.stack{display:grid;gap:18px}
+.row{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+.pill{display:inline-flex;align-items:center;gap:6px;font:600 12px/1 var(--f-body);padding:6px 10px;border-radius:99px;background:var(--surface);border:1px solid var(--line);color:var(--muted);white-space:nowrap}
+.pill::before{content:"";width:7px;height:7px;border-radius:50%;background:currentColor}
+.pill.on{color:var(--good)} .pill.off{color:var(--bad)} .pill.cur{color:var(--accent)}
+.btn{font:600 15px/1.1 var(--f-body);padding:12px 18px;border-radius:8px;border:1.5px solid var(--accent);background:var(--accent);color:var(--accent-ink);cursor:pointer}
+.btn:hover{filter:brightness(1.08)}
+.btn:disabled{opacity:.5;cursor:not-allowed;filter:none}
+.btn.ghost{background:transparent;color:var(--ink);border-color:var(--line-2)}
+.btn.ghost:hover{border-color:var(--ink);filter:none}
+.btn.sm{padding:8px 12px;font-size:13px}
+.link{all:unset;cursor:pointer;color:var(--accent);font-weight:600;font-size:14px}
+:focus-visible{outline:2.5px solid var(--accent);outline-offset:2px}
+input[type=text],textarea,select{font:inherit;color:var(--ink);background:var(--surface);border:1.5px solid var(--line-2);border-radius:8px;padding:10px 12px;width:100%;max-width:100%}
+textarea{resize:vertical}
+label.f{display:grid;gap:6px;font-weight:600;font-size:14px}
+/* home */
+.hero{display:grid;gap:16px;padding-bottom:26px}
+.hero h1{font-size:clamp(38px,7.4vw,66px);font-stretch:118%;font-weight:830;max-width:13ch;line-height:1}
+.hero h1 em{font-style:normal;color:var(--accent)}
+.lede{font-size:18px;max-width:60ch;color:var(--muted)}
+.maker{display:grid;gap:14px;background:var(--surface);border:1.5px solid var(--ink);border-radius:14px;padding:20px;box-shadow:5px 5px 0 var(--ink)}
+.chips{display:flex;flex-wrap:wrap;gap:8px}
+.chip{font:500 13px var(--f-body);padding:6px 12px;border-radius:99px;border:1px solid var(--line-2);background:transparent;color:var(--ink);cursor:pointer}
+.chip:hover{border-color:var(--accent);color:var(--accent)}
+.sec{display:grid;gap:12px;margin-top:40px}
+.cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:12px}
+.ccard{all:unset;cursor:pointer;display:grid;gap:10px;align-content:start;padding:16px;background:var(--surface);border:1px solid var(--line);border-radius:12px}
+.ccard:hover{border-color:var(--ink)}
+.ccard:focus-visible{outline:2.5px solid var(--accent)}
+.ccard .t{font:700 18px/1.2 var(--f-display)}
+.ccard .n{font:850 30px/1 var(--f-display);font-stretch:125%;color:var(--accent)}
+.empty{padding:18px;border:1.5px dashed var(--line-2);border-radius:12px;color:var(--muted)}
+/* ruler */
+.ruler{display:grid;gap:4px}
+.tape{position:relative;height:34px;border:1.5px solid var(--ink);border-radius:4px;background:var(--surface);overflow:visible}
+.tape .fillr{position:absolute;inset:0 auto 0 0;width:calc(var(--s)*1%);background:var(--accent-soft)}
+.tape::after{content:"";position:absolute;inset:0;pointer-events:none;background-image:linear-gradient(90deg,var(--ink) 1px,transparent 1px),linear-gradient(90deg,var(--line-2) 1px,transparent 1px);background-size:10% 55%,1% 30%;background-repeat:repeat-x;background-position:0 100%,0 100%}
+.tape .cursor{position:absolute;top:-7px;bottom:-7px;left:calc(var(--s)*1%);width:4px;margin-left:-2px;background:var(--accent);border-radius:2px;z-index:1}
+.rls{position:relative;height:16px;font:500 11px var(--f-mono);color:var(--muted)}
+.rl{position:absolute;top:0;transform:translateX(-50%)}
+.rl:first-child{transform:none} .rl:last-child{transform:translateX(-100%)}
+.ruler.mini .tape{height:14px;border-width:1px}
+.ruler.mini .tape .cursor{top:-4px;bottom:-4px;width:3px}
+/* course */
+.c-head{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:flex-end;gap:16px}
+.c-head>div:first-child{min-width:0;flex:1 1 320px;display:grid;gap:8px}
+.big{display:flex;align-items:baseline;gap:4px;font-family:var(--f-display);font-stretch:125%}
+.big .num{font-size:clamp(64px,13vw,112px);font-weight:850;line-height:.85;font-variant-numeric:tabular-nums;color:var(--accent)}
+.big .of{font-size:22px;font-weight:700;color:var(--muted)}
+.stages{display:grid;margin-top:12px;border-top:1.5px solid var(--ink)}
+.stage{border-bottom:1px solid var(--line)}
+.stage>summary{list-style:none;cursor:pointer;display:grid;grid-template-columns:76px minmax(0,1fr) auto;gap:12px;align-items:center;padding:14px 4px}
+.stage>summary::-webkit-details-marker{display:none}
+.rng{font:600 13px var(--f-mono);color:var(--muted)}
+.stage.current .rng{color:var(--accent)}
+.stage.locked summary h3{color:var(--muted)}
+.st-body{display:grid;gap:14px;padding:2px 4px 22px 92px}
+@media (max-width:560px){.stage>summary{grid-template-columns:56px minmax(0,1fr)}.stage>summary .pill{grid-column:2;justify-self:start}.st-body{padding-left:4px}}
+.lessons{display:grid;gap:6px}
+.lrow{all:unset;box-sizing:border-box;cursor:pointer;display:flex;gap:12px;align-items:center;padding:10px 12px;border-radius:8px;border:1px solid var(--line);background:var(--surface)}
+.lrow:hover{border-color:var(--ink)}
+.lrow:focus-visible{outline:2.5px solid var(--accent)}
+.lrow:disabled{cursor:not-allowed;opacity:.55}
+.lrow .ck{width:22px;height:22px;border-radius:50%;border:1.5px solid var(--line-2);flex:none;display:grid;place-items:center;font-size:12px;font-weight:700}
+.lrow.done .ck{background:var(--good);border-color:var(--good);color:var(--surface)}
+.lrow .lt{flex:1;min-width:0;display:grid;gap:2px}
+.concepts{display:flex;flex-wrap:wrap;gap:6px}
+.concepts span{font-size:12px;padding:3px 8px;border-radius:6px;background:var(--accent-soft)}
+/* lesson */
+.lesson{max-width:720px;margin:0 auto;display:grid;gap:22px}
+.crumbs{display:flex;flex-wrap:wrap;gap:8px;align-items:center;font-size:14px;color:var(--muted)}
+.tools{display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding-block:10px;border-block:1px solid var(--line)}
+.tools .grow{flex:1}
+.prose{min-width:0}
+.prose p+p,.prose p+ul,.prose ul+p,.prose h4+p{margin-top:10px}
+.prose ul{margin:8px 0;padding-left:22px}
+.prose h4{font:700 18px/1.3 var(--f-display);margin:16px 0 4px}
+code{font:.88em var(--f-mono);background:var(--accent-soft);padding:1px 5px;border-radius:4px}
+.callout{padding:14px 16px;border-radius:10px;background:var(--accent-soft);display:grid;gap:6px}
+.callout.tip{background:var(--good-soft)} .callout.warn{background:var(--warn-soft)}
+.tag{font:700 11px/1 var(--f-body);letter-spacing:.12em;text-transform:uppercase;color:var(--accent)}
+.callout.tip .tag{color:var(--good)} .callout.warn .tag{color:var(--warn)}
+figure{margin:0;display:grid;gap:8px;min-width:0}
+figcaption{display:flex;gap:12px;justify-content:space-between;align-items:baseline;font-size:14px;color:var(--muted)}
+.wbox{background-color:var(--surface);background-image:radial-gradient(var(--line) 1.1px,transparent 1.3px);background-size:18px 18px;border:1px solid var(--line);border-radius:12px;padding:10px;overflow-x:auto}
+.wb{display:block;width:100%;height:auto;max-height:560px;min-width:300px}
+.wb .stk{stroke-linecap:round;stroke-linejoin:round}
+.wb text{font-family:var(--f-hand);font-weight:700}
+.wbf.play .stk{stroke-dasharray:1;stroke-dashoffset:1;animation:draw .7s ease-out forwards;animation-delay:var(--d)}
+.wbf.play .txt{opacity:0;animation:fade .35s ease forwards;animation-delay:var(--d)}
+@keyframes draw{0%{stroke-dashoffset:1;fill-opacity:0}70%{fill-opacity:0}100%{stroke-dashoffset:0}}
+@keyframes fade{to{opacity:1}}
+.board{position:relative;width:min(100%,420px);aspect-ratio:1;border:2px solid var(--pc-b);border-radius:4px;overflow:hidden;margin:0 auto;container-type:inline-size}
+.bgrid{display:grid;grid-template-columns:repeat(8,1fr);grid-template-rows:repeat(8,1fr);width:100%;height:100%}
+.sq{position:relative;display:grid;place-items:center;background:var(--sq-l)}
+.sq.d{background:var(--sq-d)}
+.sq.mark::after{content:"";position:absolute;inset:0;background:var(--hl)}
+.sq.sel{box-shadow:inset 0 0 0 4px var(--accent)}
+.bgrid.pick .sq{cursor:pointer}
+.pc{font-size:10cqw;line-height:1;z-index:1;font-family:"Segoe UI Symbol","Noto Sans Symbols 2","DejaVu Sans",serif;user-select:none}
+.pc.w{color:var(--pc-w);-webkit-text-stroke:1.3px var(--pc-b)}
+.pc.b{color:var(--pc-b)}
+.rk,.fl{position:absolute;font:600 9px var(--f-mono);font-style:normal;color:var(--pc-b);opacity:.6;z-index:2}
+.rk{top:2px;left:3px} .fl{bottom:1px;right:3px}
+.barrows{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;z-index:3}
+.al{stroke:var(--arrow);stroke-width:.17;stroke-linecap:round;opacity:.9} .ah{fill:var(--arrow);opacity:.9}
+.al.good{stroke:var(--good)} .ah.good{fill:var(--good)}
+.demo-bar{display:flex;flex-wrap:wrap;gap:10px;align-items:baseline}
+.demo-bar strong{flex:1;min-width:0}
+.demo iframe{width:100%;border:1px solid var(--line);border-radius:10px;background:#FFFFFF;display:block}
+.src summary{cursor:pointer;font-size:14px;color:var(--muted)}
+.src pre{margin-top:8px;max-height:320px}
+pre{margin:0;overflow:auto;padding:14px;border-radius:10px;background:var(--code-bg);color:var(--code-fg);font:13.5px/1.55 var(--f-mono)}
+pre code{background:none;padding:0;color:inherit;font-size:1em}
+.tbl{overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-size:15px}
+th,td{text-align:left;padding:8px 10px;border-bottom:1px solid var(--line);vertical-align:top}
+th{font-weight:700;border-bottom:1.5px solid var(--ink)}
+.steps{margin:0;padding:0;list-style:none;counter-reset:s;display:grid;gap:10px}
+.steps li{display:grid;grid-template-columns:30px minmax(0,1fr);gap:10px;counter-increment:s;align-items:start}
+.steps li::before{content:counter(s);font:700 13px/1 var(--f-mono);width:26px;height:26px;border-radius:50%;border:1.5px solid var(--ink);display:grid;place-items:center}
+.fc-card{all:unset;box-sizing:border-box;cursor:pointer;display:grid;gap:8px;place-content:center;text-align:center;min-height:150px;padding:20px;border-radius:12px;border:1.5px solid var(--ink);background:var(--surface);font:650 20px/1.35 var(--f-display)}
+.fc-card.flipped{background:var(--accent-soft)}
+.fc-card:focus-visible{outline:2.5px solid var(--accent)}
+.fc-side{font:700 11px var(--f-body);letter-spacing:.12em;text-transform:uppercase;color:var(--muted)}
+/* practice */
+.q{background:var(--surface);border:1.5px solid var(--line);border-radius:12px;padding:16px;display:grid;gap:12px;min-width:0}
+.q.ok{border-color:var(--good)} .q.bad{border-color:var(--bad)}
+.q-text{font-weight:600}
+.opts{display:grid;gap:8px}
+.opt{display:flex;gap:10px;align-items:flex-start;padding:10px 12px;border:1px solid var(--line);border-radius:8px;cursor:pointer}
+.opt:has(input:checked){border-color:var(--accent);background:var(--accent-soft)}
+.opt.right{border-color:var(--good);background:var(--good-soft)}
+.opt input{margin-top:4px;accent-color:var(--accent);flex:none}
+.fb{padding:10px 12px;border-radius:8px;display:grid;gap:6px;font-size:15px}
+.fb.good{background:var(--good-soft)} .fb.bad{background:var(--bad-soft)} .fb.warn{background:var(--warn-soft)}
+.ord{list-style:none;margin:0;padding:0;display:grid;gap:6px;counter-reset:o}
+.ord li{display:flex;gap:10px;align-items:center;padding:8px 10px;border:1px solid var(--line);border-radius:8px;background:var(--paper);counter-increment:o}
+.ord li::before{content:counter(o);font:600 13px var(--f-mono);color:var(--muted);width:16px;flex:none}
+.ord-t{flex:1;min-width:0}
+.ib{width:36px;height:36px;border-radius:6px;border:1px solid var(--line-2);background:var(--surface);color:var(--ink);cursor:pointer;font-size:16px;flex:none}
+.ib:disabled{opacity:.3;cursor:default}
+.match{display:grid;gap:8px}
+.mrow{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.4fr);gap:10px;align-items:center}
+@media (max-width:520px){.mrow{grid-template-columns:minmax(0,1fr)}}
+.fill{line-height:2.5}
+input.blank{display:inline-block;width:8.5em;padding:4px 8px;margin:0 4px}
+.done-bar{display:flex;flex-wrap:wrap;gap:12px;align-items:center;justify-content:space-between;padding:16px;border-radius:12px;background:var(--good-soft)}
+.result{padding:22px;border-radius:14px;display:grid;gap:12px;border:2px solid var(--line)}
+.result.pass{border-color:var(--good);background:var(--good-soft)}
+.result.fail{border-color:var(--bad);background:var(--bad-soft)}
+.pct{font:850 64px/1 var(--f-display);font-stretch:125%;font-variant-numeric:tabular-nums}
+.result ul{margin:0;padding-left:20px}
+.gen{display:grid;gap:12px;justify-items:center;text-align:center;padding-block:56px}
+.scrib{width:220px;height:90px}
+.scrib path{fill:none;stroke:var(--accent);stroke-width:5;stroke-linecap:round;stroke-dasharray:1;stroke-dashoffset:1;animation:scrib 2.4s ease-in-out infinite}
+@keyframes scrib{0%{stroke-dashoffset:1}55%{stroke-dashoffset:0}100%{stroke-dashoffset:-1}}
+.err{display:grid;gap:10px;justify-items:center;padding:14px;border-radius:10px;background:var(--bad-soft);max-width:520px}
+.tutor{position:fixed;top:0;right:0;bottom:0;width:min(420px,100%);z-index:40;background:var(--surface);border-left:1px solid var(--line);display:flex;flex-direction:column;padding:calc(env(safe-area-inset-top,0px) + 12px) max(16px,env(safe-area-inset-right,0px)) calc(env(safe-area-inset-bottom,0px) + 12px) 16px;box-shadow:-12px 0 40px rgba(10,14,22,.18)}
+.t-head{display:flex;justify-content:space-between;align-items:center;padding-bottom:10px;border-bottom:1px solid var(--line)}
+.t-log{flex:1;overflow-y:auto;display:grid;align-content:start;gap:10px;padding-block:12px}
+.msg{padding:10px 12px;border-radius:10px;font-size:15px;min-width:0}
+.msg.u{background:var(--accent-soft);justify-self:end;max-width:85%}
+.msg.a{background:var(--paper)}
+.t-form{display:grid;gap:8px}
+.toast{position:fixed;left:50%;bottom:calc(env(safe-area-inset-bottom,0px) + 16px);transform:translateX(-50%);background:var(--ink);color:var(--paper);padding:10px 16px;border-radius:8px;z-index:60;font-size:14px;max-width:calc(100% - 32px)}
+@media (prefers-reduced-motion:reduce){
+  *{animation:none!important;transition:none!important}
+  .wbf.play .stk,.scrib path{stroke-dasharray:none;stroke-dashoffset:0}
+  .wbf.play .txt{opacity:1}
+}
+</style>
+
+<header class="top"><div class="wrap top-in">
+  <button class="brand" id="homeBtn" type="button" aria-label="1-100 home">1<span>-</span>100</button>
+  <div class="top-actions"><span class="pill" id="aiPill">Connecting</span><button class="btn ghost sm" id="tutorBtn" type="button" hidden>Ask tutor</button></div>
+</div></header>
+<main class="wrap" id="view"></main>
+<aside class="tutor" id="tutor" hidden aria-label="Tutor">
+  <div class="t-head"><h3>Tutor</h3><button class="btn ghost sm" id="tClose" type="button">Close</button></div>
+  <div class="t-log" id="tLog"></div>
+  <form class="t-form" id="tForm"><textarea id="tIn" rows="2" placeholder="Ask about this lesson"></textarea><button class="btn sm" type="submit">Ask</button></form>
+</aside>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><filter id="wob"><feTurbulence type="fractalNoise" baseFrequency="0.035" numOctaves="2" seed="7"/><feDisplacementMap in="SourceGraphic" scale="2.4"/></filter></svg>
+
+<script>
+(()=>{'use strict';
+/* ---------- helpers ---------- */
+const $=s=>document.querySelector(s);
+const NS='http://www.w3.org/2000/svg';
+let UID=0;
+function h(t,a,...kids){const e=document.createElement(t);for(const[k,v]of Object.entries(a||{})){if(v==null||v===false)continue;if(k==='class')e.className=v;else if(k==='html')e.innerHTML=v;else if(k.startsWith('on')&&typeof v==='function')e.addEventListener(k.slice(2),v);else e.setAttribute(k,v===true?'':v)}for(const c of kids.flat(3)){if(c==null||c===false)continue;e.append(c.nodeType?c:document.createTextNode(String(c)))}return e}
+function svgEl(t,a){const e=document.createElementNS(NS,t);for(const k in a||{})if(a[k]!=null)e.setAttribute(k,a[k]);return e}
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const inl=s=>s.replace(/`([^`]+)`/g,'<code>$1</code>').replace(/\*\*([^*]+)\*\*/g,'<strong>$1</strong>').replace(/\*([^*\s][^*]*)\*/g,'<em>$1</em>');
+function md(s){let out='',list=false;for(const L of esc(s).split('\n')){const t=L.trim();if(/^[-*•] /.test(t)){if(!list){out+='<ul>';list=true}out+='<li>'+inl(t.slice(2))+'</li>';continue}if(list){out+='</ul>';list=false}if(!t)continue;out+=/^#{1,4} /.test(t)?'<h4>'+inl(t.replace(/^#+ /,''))+'</h4>':'<p>'+inl(t)+'</p>'}if(list)out+='</ul>';return out}
+const str=v=>v==null?'':String(v);
+const arr=v=>Array.isArray(v)?v:[];
+const num=v=>Number.isFinite(+v)?+v:0;
+const clamp=(v,a,b)=>Math.min(b,Math.max(a,v));
+function shuffle(a){a=a.slice();for(let i=a.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]]}return a}
+const norm=s=>String(s??'').toLowerCase().normalize('NFKD').replace(/[̀-ͯ]/g,'').replace(/[^\p{L}\p{N}.]+/gu,' ').trim();
+const plain=s=>str(s).replace(/[*`#]/g,'').replace(/^[-•] /gm,'').trim();
+const reduced=matchMedia('(prefers-reduced-motion: reduce)').matches;
+function toast(m){const t=h('div',{class:'toast',role:'status'},m);document.body.append(t);setTimeout(()=>t.remove(),3400)}
+const view=$('#view');
+function show(el){try{AI.tts&&AI.tts.stop()}catch(e){}view.replaceChildren(el);window.scrollTo({top:0})}
+
+/* ---------- Claude + storage ---------- */
+const use=n=>window.claude&&window.claude.use?window.claude.use(n).catch(()=>null):Promise.resolve(null);
+const AI={s:null,tts:null,tiers:null};
+AI.ready=Promise.all([use('sample'),use('tts')]).then(async([s,t])=>{AI.s=s;AI.tts=t;if(s){try{const l=await s.limits();AI.tiers=l&&l.modelTiers||null}catch(e){}}});
+const tier=t=>AI.tiers&&!AI.tiers.includes(t)?undefined:t;
+AI.json=async(prompt,{tier:t='default',signal,onChars}={})=>{await AI.ready;if(!AI.s)throw{code:'unavailable'};return AI.s.json(prompt,{modelTier:tier(t),cache:false,signal,onText:onChars?u=>onChars(u.text.length):undefined})};
+AI.text=async(input,{onText}={})=>{await AI.ready;if(!AI.s)throw{code:'unavailable'};return AI.s(input,{cache:false,onText})};
+function errMsg(e){switch(e&&e.code){
+  case 'unavailable':return 'Claude is not available in this view. Open the page on claude.ai while signed in.';
+  case 'not_granted':return 'Claude access was declined for this page. Allow it from the page\'s Permissions menu, then try again.';
+  case 'rate_limited':return 'Claude is busy or you hit a usage limit. Wait a moment, then try again.';
+  case 'invalid_json':case 'empty_completion':return 'Claude\'s reply came back unreadable. Try again.';
+  case 'sampling_disabled':case 'capability_disabled':return 'Claude is turned off for pages like this in your account or organization.';
+  case 'refused':return 'Claude declined to write this. Try rewording the topic.';
+  case 'prompt_too_large':return 'This request was too large for Claude. Try a shorter description.';
+  default:return (e&&e.message)||'Something went wrong. Try again.'}}
+
+const LS={get(k){try{return JSON.parse(localStorage.getItem('h100:'+k))}catch(e){return null}},set(k,v){try{localStorage.setItem('h100:'+k,JSON.stringify(v))}catch(e){}},keys(){try{return Object.keys(localStorage).filter(k=>k.startsWith('h100:')).map(k=>k.slice(5))}catch(e){return[]}}};
+const Store={db:null,uid:null,mode:'local'};
+Store.ready=Promise.all([use('db'),use('user')]).then(async([db,user])=>{if(db&&user){try{const id=await user.id();if(id){Store.db=db;Store.uid=id;Store.mode='cloud'}}catch(e){}}});
+Store.col=()=>Store.db.collection('data/users/'+Store.uid);
+Store.get=async k=>{await Store.ready;if(Store.db){const s=await Store.col().doc(k).get();return s.exists?s.data():null}return LS.get(k)};
+Store.set=async(k,v)=>{await Store.ready;if(Store.db)return Store.col().doc(k).set(v);LS.set(k,v)};
+Store.courses=async()=>{await Store.ready;let list;if(Store.db){const q=await Store.col().where('kind','==','course').get();list=q.docs.map(d=>d.data())}else list=LS.keys().filter(k=>k.startsWith('course_')).map(LS.get).filter(Boolean);return list.sort((a,b)=>(b.updatedAt||0)-(a.updatedAt||0))};
+let saveQ=Promise.resolve();
+function save(c){c.updatedAt=Date.now();const data=JSON.parse(JSON.stringify(c));saveQ=saveQ.then(()=>Store.set('course_'+c.id,data)).catch(e=>{console.warn(e);toast('Progress could not be saved. Check your connection.')});return saveQ}
+
+/* ---------- progress ---------- */
+const PRACTICE=['mcq','tf','order','match','fill','free','boardquiz'];
+const TEACH=['text','callout','drawing','board','demo','code','table','steps','flashcards'];
+const current=c=>{const i=c.prog.findIndex(p=>!p.passed);return i<0?c.stages.length:i};
+function score(c){const n=c.stages.length,per=100/n;let s=0;for(let i=0;i<n;i++){const p=c.prog[i];if(p.passed){s+=per;continue}const d=p.done.filter(Boolean).length;s+=per*.6*d/Math.max(1,p.done.length);break}return clamp(Math.round(s),1,100)}
+const range=(c,i)=>{const n=c.stages.length;return[Math.round(i*100/n)+1,Math.round((i+1)*100/n)]};
+
+/* ---------- prompts ---------- */
+const SPEC=`BLOCK TYPES (each block is a JSON object with a "type"):
+Teaching:
+- {"type":"text","md":"..."} Short paragraphs. Supports **bold**, *italic*, \`code\`, "- " bullets and "## " subheads.
+- {"type":"callout","tone":"key"|"tip"|"warn","md":"..."}
+- {"type":"drawing","caption":"...","w":480,"h":280,"shapes":[...]} A whiteboard diagram the app draws stroke by stroke. Coordinates are in a w x h space with 0,0 top-left; keep everything 12px inside the edges. Shapes: {"s":"rect","x":0,"y":0,"w":0,"h":0,"label":"..."}, {"s":"circle","x":0,"y":0,"r":0,"label":"..."}, {"s":"line","x1":0,"y1":0,"x2":0,"y2":0,"arrow":true,"dash":false}, {"s":"text","x":0,"y":0,"text":"...","size":16,"anchor":"start"|"middle"|"end"}, {"s":"path","d":"SVG path data"}, {"s":"poly","pts":[[x,y],...],"closed":true}. Any shape may add "color":"ink"|"blue"|"red"|"green"|"orange"|"purple"|"gray" and "fill":true (light tint). Labels must fit inside their shape: about 9px of width per character at size 16. Do not let shapes or text overlap.
+- {"type":"board","fen":"...","arrows":[["e2","e4"]],"marks":["e4"],"flip":false,"caption":"..."} A chess position. Only for chess or chess-like topics. The FEN must be legal.
+- {"type":"demo","title":"...","height":360,"html":"..."} A complete, self-contained HTML document (inline <style> and <script>, no external files, no network, no alert or prompt dialogs) that the learner plays with: a simulation, visualizer, calculator, sandbox or mini-game that makes the idea tangible. Light background, readable at 320px wide. Under 7000 characters.
+- {"type":"code","lang":"python","code":"...","caption":"..."}
+- {"type":"table","head":["..."],"rows":[["..."]]}
+- {"type":"steps","items":["..."]} An ordered procedure.
+- {"type":"flashcards","cards":[{"front":"...","back":"..."}]}
+Practice (the learner must answer):
+- {"type":"mcq","q":"...","options":["..."],"answer":1,"explain":"..."} answer is the 0-based index; use an array of indexes when several options are correct.
+- {"type":"tf","q":"...","answer":true,"explain":"..."}
+- {"type":"order","q":"...","items":["first","second","..."],"explain":"..."} items in the CORRECT order; the app shuffles them.
+- {"type":"match","q":"...","pairs":[["term","meaning"]],"explain":"..."} 3-6 pairs.
+- {"type":"fill","q":"A sentence with ___ for each blank","answers":[["accepted","alternative"]],"explain":"..."} one answers entry per blank, each a list of accepted spellings.
+- {"type":"free","q":"...","rubric":"what a complete answer must contain"} graded by AI. Use for explain-it or apply-it questions.
+- {"type":"boardquiz","fen":"...","prompt":"White to move. ...","answer":["e2e4"],"explain":"..."} the learner plays one move by clicking two squares; answer lists accepted moves as from-square+to-square. Chess topics only, and the move must be clearly best.`;
+const ROLE='You are the teacher inside "1-100", an app that takes a learner from 1 (knows nothing) to 100 (fully learned: solid, practical competence, not mastery) in one topic. The app renders your JSON as an interactive whiteboard lesson.';
+const coursePrompt=(t,notes)=>`You are the curriculum designer inside "1-100", an app that takes a learner from 1 (knows nothing) to 100 (fully learned: solid, practical competence, not mastery) in one topic.
+Topic: ${t}
+${notes?`Learner's starting point and goal: ${notes}\n`:''}
+Design exactly 10 stages. Stage k ends at score k*10, so each stage is a real, testable step up. Stage 10 ends at the level of a competent, independent practitioner. Make "benchmark" (what 100 means) concrete and measurable in the topic's own terms: for chess something like "plays at about 700-1000 Elo in rapid on chess.com"; for a language a CEFR level; for programming the kind of program they can build alone.
+Start at 1 even if the learner knows some basics; keep early stages quick, since they can test out of a stage.
+Each stage has exactly 3 lessons that build on each other.
+Reply with only JSON:
+{"title":"short course name","benchmark":"what 100 means","stages":[{"title":"...","goal":"one sentence","benchmark":"what the learner can do at the end of this stage, testable","concepts":["3-6 key concepts"],"lessons":[{"title":"...","focus":"one sentence"}]}]}`;
+function courseCtx(c,si){const st=c.stages[si],[lo,hi]=range(c,si);return `Topic: ${c.topic}
+What 100 means: ${c.benchmark}
+${c.notes?`Learner notes: ${c.notes}\n`:''}Stage ${si+1} of ${c.stages.length} (score ${lo}-${hi}): ${st.title}
+Stage goal: ${st.goal}
+Stage benchmark: ${st.benchmark}
+Concepts: ${st.concepts.join('; ')}
+Lessons in this stage: ${st.lessons.map((l,i)=>`${i+1}. ${l.title}`).join(' | ')}
+Earlier stages: ${c.stages.slice(0,si).map(s=>s.title).join('; ')||'none'}`}
+const lessonPrompt=(c,si,li)=>{const L=c.stages[si].lessons[li];return `${ROLE}
+${courseCtx(c,si)}
+
+Write lesson ${li+1}: "${L.title}" (${L.focus})
+
+Rules:
+- Teach in short cycles: explain a little, show it, then practice it straight away.
+- 10-16 blocks. At least one visual (drawing, board or demo). Add a demo whenever playing with the idea builds intuition.
+- At least 5 practice blocks of at least 3 different kinds. Test understanding and application, not trivia. Every "explain" says why.
+- Plain, concrete language at this learner's level, with real examples, real numbers and the topic's real terms.
+- Finish with a "key" callout listing the 2-4 things to remember.
+
+${SPEC}
+
+Reply with only JSON: {"title":"...","blocks":[...]}`};
+const checkPrompt=(c,si)=>{const p=c.prog[si];return `${ROLE}
+${courseCtx(c,si)}
+
+Write the checkpoint for this stage: 8 questions that prove whether the learner meets the stage benchmark. The learner needs 80% to move up, so a pass must mean real understanding.
+- Cover every concept. Mostly application and reasoning, a few recall.
+- Use at least 4 different practice types and exactly one "free" question.
+- Add "concept":"<the concept it tests>" to every question.
+- Fresh questions; do not reuse lesson examples word for word.
+${p.missed.length?`- The learner previously missed: ${p.missed.map(m=>m.concept).join('; ')}. Test those again in new ways.\n`:''}
+Use only these practice block types:
+${SPEC.split('Practice (the learner must answer):')[1]}
+
+Reply with only JSON: {"questions":[...]}`};
+const reviewPrompt=(c,si)=>{const p=c.prog[si];return `${ROLE}
+${courseCtx(c,si)}
+
+The learner just scored ${p.last}% on this stage's checkpoint (80% needed). They got these wrong:
+${p.missed.map(m=>`- [${m.concept}] ${m.q} | their answer: ${m.given}`).join('\n')||'- (details unavailable) review the stage concepts'}
+
+Write a review lesson that re-teaches exactly these ideas in a different way from a standard explanation: new analogies, a new visual, a worked example, and the specific mistake behind each wrong answer. Then practice each idea.
+- 8-14 blocks, at least one visual, at least 4 practice blocks.
+- Finish with a "key" callout.
+
+${SPEC}
+
+Reply with only JSON: {"title":"Review: ...","blocks":[...]}`};
+const gradePrompt=(b,ans,ctx)=>`Grade a learner's answer in a learning app.${ctx.topic?` Topic: ${ctx.topic}.`:''}
+Question: ${str(b.q)}
+Rubric: ${str(b.rubric)||'A correct, complete answer that shows understanding.'}
+Learner's answer: """${ans.slice(0,3000)}"""
+Score 0-100 for how well the answer meets the rubric; 70 or more means they clearly understand. Judge meaning, not wording or spelling.
+Reply with only JSON: {"score":0,"feedback":"2-3 direct sentences: what was right and what is missing"}`;
+
+/* ---------- whiteboard drawing ---------- */
+const COLORS=['ink','blue','red','green','orange','purple','gray'];
+const MC=c=>'var(--m-'+(COLORS.includes(c)?c:'ink')+')';
+const io='IntersectionObserver' in window?new IntersectionObserver(es=>{for(const e of es)if(e.isIntersecting){io.unobserve(e.target);play(e.target)}},{threshold:.35}):null;
+function play(f){if(reduced)return;f.classList.remove('play');void f.getBoundingClientRect();f.classList.add('play')}
+function drawing(b){
+  const W=clamp(num(b.w)||480,120,1200),H=clamp(num(b.h)||280,80,1000);
+  const svg=svgEl('svg',{viewBox:`0 0 ${W} ${H}`,class:'wb',role:'img','aria-label':str(b.caption)||'Whiteboard diagram'});
+  const g=svgEl('g',{filter:'url(#wob)'}),tg=svgEl('g',{});svg.append(g,tg);
+  const shapes=arr(b.shapes).slice(0,90),step=Math.min(.3,5/Math.max(1,shapes.length));
+  shapes.forEach((s,i)=>{
+    if(!s||typeof s!=='object')return;
+    const kind=s.s||s.shape||s.type,col=MC(s.color),d=`--d:${(i*step).toFixed(2)}s`;
+    const base={stroke:col,'stroke-width':clamp(num(s.width)||2.6,1,8),fill:s.fill?col:'none','fill-opacity':s.fill?.14:null,pathLength:1,class:s.dash?'txt':'stk',style:d,'stroke-dasharray':s.dash?'7 6':null};
+    let el=null;
+    if(kind==='rect')el=svgEl('rect',{...base,x:num(s.x),y:num(s.y),width:Math.abs(num(s.w)),height:Math.abs(num(s.h)),rx:6});
+    else if(kind==='circle')el=svgEl('circle',{...base,cx:num(s.x),cy:num(s.y),r:Math.abs(num(s.r))||10});
+    else if(kind==='line'){const x1=num(s.x1),y1=num(s.y1),x2=num(s.x2),y2=num(s.y2);let p=`M${x1} ${y1}L${x2} ${y2}`;if(s.arrow){const a=Math.atan2(y2-y1,x2-x1),L=12;p+=`M${x2-L*Math.cos(a-.45)} ${y2-L*Math.sin(a-.45)}L${x2} ${y2}L${x2-L*Math.cos(a+.45)} ${y2-L*Math.sin(a+.45)}`}el=svgEl('path',{...base,d:p,fill:'none'})}
+    else if(kind==='path')el=svgEl('path',{...base,d:str(s.d).slice(0,5000)});
+    else if(kind==='poly'){const pts=arr(s.pts).map(p=>arr(p).slice(0,2).map(num).join(',')).join(' ');el=svgEl(s.closed?'polygon':'polyline',{...base,points:pts,fill:s.closed&&s.fill?col:'none'})}
+    else if(kind==='text'){el=svgEl('text',{x:num(s.x),y:num(s.y),fill:col,'font-size':clamp(num(s.size)||16,9,48),'text-anchor':['start','middle','end'].includes(s.anchor)?s.anchor:'start','dominant-baseline':'middle',class:'txt',style:d});el.textContent=str(s.text);tg.append(el);return}
+    if(!el)return;g.append(el);
+    if(s.label&&(kind==='rect'||kind==='circle')){const cx=kind==='rect'?num(s.x)+num(s.w)/2:num(s.x),cy=kind==='rect'?num(s.y)+num(s.h)/2:num(s.y);const t=svgEl('text',{x:cx,y:cy,fill:col,'font-size':clamp(num(s.size)||16,9,40),'text-anchor':'middle','dominant-baseline':'middle',class:'txt',style:`--d:${((i+.7)*step).toFixed(2)}s`});t.textContent=str(s.label);tg.append(t)}
+  });
+  const replay=h('button',{class:'link',type:'button'},'Replay drawing');
+  const f=h('figure',{class:'blk wbf'},h('div',{class:'wbox'},svg),h('figcaption',{},h('span',{},str(b.caption)),reduced?null:replay));
+  replay.onclick=()=>play(f);if(io)io.observe(f);return f;
+}
+
+/* ---------- chess board ---------- */
+const GL={k:'♚',q:'♛',r:'♜',b:'♝',n:'♞',p:'♟'};
+const FILES='abcdefgh';
+const validSq=s=>/^[a-h][1-8]$/.test(str(s));
+function parseFEN(f){const rows=str(f).trim().split(' ')[0].split('/'),g=[];for(let r=0;r<8;r++){const row=[];for(const ch of rows[r]||''){if(/\d/.test(ch))for(let i=0;i<+ch;i++)row.push('');else if(GL[ch.toLowerCase()])row.push(ch)}while(row.length<8)row.push('');g.push(row.slice(0,8))}return g}
+function chessBoard(fen,{marks=[],flip=false,pick}={}){
+  const g=parseFEN(fen),grid=h('div',{class:'bgrid'+(pick?' pick':'')}),cells={};
+  for(let vr=0;vr<8;vr++)for(let vc=0;vc<8;vc++){
+    const r=flip?7-vr:vr,c=flip?7-vc:vc,name=FILES[c]+(8-r),p=g[r][c];
+    const sq=h('div',{class:'sq '+((r+c)%2?'d':'l')+(marks.includes(name)?' mark':''),'data-sq':name,tabindex:pick?0:null,role:pick?'button':null,'aria-label':pick?name+(p?' '+p:''):null},p?h('span',{class:'pc '+(p===p.toUpperCase()?'w':'b')},GL[p.toLowerCase()]+'︎'):null);
+    if(vc===0)sq.append(h('i',{class:'rk'},8-r));if(vr===7)sq.append(h('i',{class:'fl'},FILES[c]));
+    cells[name]=sq;grid.append(sq);
+  }
+  const svg=svgEl('svg',{class:'barrows',viewBox:'0 0 8 8'});
+  const xy=s=>{let r=8-(+s[1]),c=FILES.indexOf(s[0]);if(flip){r=7-r;c=7-c}return[c+.5,r+.5]};
+  function setArrows(list,cls){svg.replaceChildren();for(let a of arr(list)){if(typeof a==='string')a=[a.slice(0,2),a.slice(2,4)];if(!validSq(a[0])||!validSq(a[1]))continue;const[x1,y1]=xy(a[0]),[x2,y2]=xy(a[1]),dx=x2-x1,dy=y2-y1,len=Math.hypot(dx,dy)||1,ux=dx/len,uy=dy/len,tx=x2-ux*.12,ty=y2-uy*.12,bx=tx-ux*.38,by=ty-uy*.38,px=-uy*.22,py=ux*.22;svg.append(svgEl('line',{x1,y1,x2:bx,y2:by,class:'al '+(cls||'')}),svgEl('polygon',{points:`${tx},${ty} ${bx+px},${by+py} ${bx-px},${by-py}`,class:'ah '+(cls||'')}))}}
+  if(pick){let from=null;const choose=sq=>{const n=sq.dataset.sq;if(!from){if(!sq.querySelector('.pc'))return;from=n;sq.classList.add('sel')}else if(n===from){sq.classList.remove('sel');from=null}else{cells[from].classList.remove('sel');const f=from;from=null;pick(f+n)}};
+    grid.addEventListener('click',e=>{const sq=e.target.closest('.sq');if(sq)choose(sq)});
+    grid.addEventListener('keydown',e=>{if(e.key!=='Enter'&&e.key!==' ')return;const sq=e.target.closest('.sq');if(sq){e.preventDefault();choose(sq)}})}
+  return{el:h('div',{class:'board'},grid,svg),setArrows,move(f,t){const pc=cells[f]&&cells[f].querySelector('.pc');if(pc&&cells[t]){const old=cells[t].querySelector('.pc');if(old)old.remove();cells[t].prepend(pc)}}};
+}
+function uciOf(a){a=str(a).trim();const m=a.match(/^([a-h][1-8])\s*[-x]?\s*([a-h][1-8])/i);if(m)return(m[1]+m[2]).toLowerCase();const sq=(a.match(/[a-h][1-8]/g)||[]).pop();return sq?'??'+sq:null}
+const moveOk=(b,m)=>arr(b.answer).some(a=>{const u=uciOf(a);return u&&(u.startsWith('??')?u.slice(2)===m.slice(2,4):u===m.slice(0,4))});
+const fmtMove=a=>{const u=uciOf(a);return u&&!u.startsWith('??')?`${u.slice(0,2)} to ${u.slice(2)}`:str(a)};
+
+/* ---------- block renderers ---------- */
+const R={};
+R.text=b=>h('div',{class:'blk prose',html:md(b.md||b.text)});
+R.callout=b=>{const tone=['key','tip','warn'].includes(b.tone)?b.tone:'key';return h('aside',{class:'blk callout '+tone},h('div',{class:'tag'},{key:'Key idea',tip:'Tip',warn:'Watch out'}[tone]),h('div',{class:'prose',html:md(b.md||b.text)}))};
+R.drawing=drawing;
+R.board=b=>{const bd=chessBoard(b.fen,{flip:!!b.flip,marks:arr(b.marks)});bd.setArrows(b.arrows);return h('figure',{class:'blk'},bd.el,b.caption?h('figcaption',{},h('span',{},str(b.caption))):null)};
+R.demo=b=>{const fr=h('iframe',{sandbox:'allow-scripts',title:str(b.title)||'Interactive demo',style:`height:${clamp(num(b.height)||360,160,720)}px`});fr.srcdoc=str(b.html);
+  return h('figure',{class:'blk demo'},h('div',{class:'demo-bar'},h('span',{class:'tag'},'Interactive demo'),h('strong',{},str(b.title)),h('button',{class:'link',type:'button',onclick:()=>{fr.srcdoc=str(b.html)}},'Reset')),fr,h('details',{class:'src'},h('summary',{},'View the code'),h('pre',{},h('code',{},str(b.html)))))};
+R.code=b=>{const code=h('code',{},str(b.code));const cp=h('button',{class:'link',type:'button',onclick:async()=>{try{await navigator.clipboard.writeText(str(b.code));toast('Copied')}catch(e){const r=document.createRange();r.selectNodeContents(code);const s=getSelection();s.removeAllRanges();s.addRange(r);toast('Selected. Press Ctrl+C or Cmd+C to copy.')}}},'Copy');return h('figure',{class:'blk'},h('pre',{},code),h('figcaption',{},h('span',{},str(b.caption||b.lang)),cp))};
+R.table=b=>h('div',{class:'blk tbl'},h('table',{},h('thead',{},h('tr',{},arr(b.head).map(x=>h('th',{},str(x))))),h('tbody',{},arr(b.rows).map(r=>h('tr',{},arr(r).map(x=>h('td',{},str(x))))))));
+R.steps=b=>h('ol',{class:'blk steps'},arr(b.items).map(x=>h('li',{},h('span',{html:inl(esc(x))}))));
+R.flashcards=b=>{const cards=arr(b.cards).filter(c=>c&&c.front);if(!cards.length)return null;let i=0,back=false;const face=h('button',{class:'fc-card',type:'button'}),n=h('span',{class:'note mono'});
+  const paint=()=>{face.replaceChildren(h('span',{class:'fc-side'},back?'Back':'Front · tap to flip'),h('span',{},str(back?cards[i].back:cards[i].front)));face.classList.toggle('flipped',back);n.textContent=`${i+1} / ${cards.length}`};
+  face.onclick=()=>{back=!back;paint()};const go=d=>()=>{i=(i+d+cards.length)%cards.length;back=false;paint()};paint();
+  return h('div',{class:'blk stack'},h('div',{class:'tag'},'Flashcards'),face,h('div',{class:'row'},h('button',{class:'btn ghost sm',type:'button',onclick:go(-1)},'Previous'),n,h('button',{class:'btn ghost sm',type:'button',onclick:go(1)},'Next')))};
+
+/* practice card shell: lesson mode allows a second try; checkpoint mode locks after one answer */
+function qcard(b,ctx,o){
+  const fb=h('div',{class:'fb',hidden:true,'aria-live':'polite'});
+  const check=h('button',{class:'btn sm',type:'button'},o.check||'Check');
+  const card=h('section',{class:'blk q'},h('div',{class:'tag'},b._label||o.label),b.q?h('div',{class:'q-text prose',html:md(b.q)}):null,o.body,h('div',{class:'row'},check),fb);
+  let tries=0;
+  const say=(tone,...parts)=>{fb.hidden=false;fb.className='fb '+tone;fb.replaceChildren(...parts.filter(Boolean))};
+  check.onclick=async()=>{
+    const g=o.read();if(g==null){say('warn',h('p',{},'Answer first, then check.'));return}
+    const label=check.textContent;check.disabled=true;o.body.inert=true;check.textContent='Checking';card.classList.remove('bad');
+    let r;try{r=await o.grade(g)}catch(e){check.disabled=false;o.body.inert=false;check.textContent=label;say('warn',h('p',{},errMsg(e)));return}
+    tries++;
+    if(r.ok||ctx.mode==='check'||tries>=2){
+      check.remove();card.classList.add(r.ok?'ok':'bad');if(o.after)o.after(r.ok);
+      say(r.ok?'good':'bad',h('p',{},h('strong',{},r.ok?'Correct.':'Not quite.'),' ',r.feedback||''),!r.ok&&o.reveal?h('p',{},h('strong',{},'Answer: '),o.reveal()):null,b.explain?h('div',{class:'prose',html:md(b.explain)}):null);
+      ctx.report(b,r.ok,g);
+    }else{card.classList.add('bad');say('bad',h('p',{},h('strong',{},'Not quite.'),' ',r.feedback||'Have another look and try once more.'));check.textContent='Check again';check.disabled=false;o.body.inert=false;if(o.retry)o.retry()}
+  };
+  return{card,check};
+}
+R.mcq=(b,ctx)=>{const opts=arr(b.options).map(str),multi=Array.isArray(b.answer),ans=(multi?b.answer:[b.answer]).map(Number).sort(),name='q'+(++UID);
+  const body=h('div',{class:'opts'},opts.map((o,i)=>h('label',{class:'opt'},h('input',{type:multi?'checkbox':'radio',name,value:i}),h('span',{html:inl(esc(o))}))));
+  return qcard(b,ctx,{label:multi?'Choose all that apply':'Multiple choice',body,
+    read:()=>{const v=[...body.querySelectorAll('input:checked')].map(x=>+x.value);return v.length?v:null},
+    grade:v=>({ok:v.length===ans.length&&v.slice().sort().every((x,i)=>x===ans[i])}),
+    reveal:()=>ans.map(i=>opts[i]).join('; '),after:()=>ans.forEach(i=>body.children[i]&&body.children[i].classList.add('right'))}).card};
+R.tf=(b,ctx)=>R.mcq({...b,options:['True','False'],answer:(b.answer===true||str(b.answer).toLowerCase()==='true')?0:1,_label:b._label||'True or false'},ctx);
+R.order=(b,ctx)=>{const items=arr(b.items).map(str);let cur=shuffle(items.map((_,i)=>i));if(items.length>1&&cur.every((x,i)=>x===i))cur.reverse();
+  const list=h('ol',{class:'ord'});
+  const paint=()=>list.replaceChildren(...cur.map((ix,pos)=>h('li',{},h('span',{class:'ord-t'},items[ix]),h('button',{class:'ib',type:'button','aria-label':'Move up',disabled:pos===0,onclick:()=>swap(pos,pos-1)},'↑'),h('button',{class:'ib',type:'button','aria-label':'Move down',disabled:pos===cur.length-1,onclick:()=>swap(pos,pos+1)},'↓'))));
+  const swap=(a,z)=>{[cur[a],cur[z]]=[cur[z],cur[a]];paint()};paint();
+  return qcard(b,ctx,{label:'Put in order',body:list,read:()=>cur.slice(),grade:v=>({ok:v.every((x,i)=>items[x]===items[i])}),reveal:()=>items.join(' → ')}).card};
+R.match=(b,ctx)=>{const pairs=arr(b.pairs).filter(p=>arr(p).length>=2).map(p=>[str(p[0]),str(p[1])]),order=shuffle(pairs.map((_,i)=>i));
+  const sels=pairs.map(p=>h('select',{id:'m'+(++UID),'aria-label':'Match for '+p[0]},h('option',{value:''},'Choose'),order.map(j=>h('option',{value:j},pairs[j][1]))));
+  const body=h('div',{class:'match'},pairs.map((p,i)=>h('div',{class:'mrow'},h('strong',{},p[0]),sels[i])));
+  return qcard(b,ctx,{label:'Match the pairs',body,read:()=>sels.some(s=>s.value==='')?null:sels.map(s=>+s.value),grade:v=>({ok:v.every((x,i)=>pairs[x][1]===pairs[i][1])}),reveal:()=>pairs.map(p=>p[0]+' = '+p[1]).join('; ')}).card};
+R.fill=(b,ctx)=>{const parts=str(b.q).split(/_{3,}/),acc=arr(b.answers).map(a=>(Array.isArray(a)?a:[a]).map(norm)),inputs=[];const body=h('p',{class:'fill'});
+  parts.forEach((t,i)=>{body.append(h('span',{html:inl(esc(t))}));if(i<parts.length-1){const inp=h('input',{type:'text',class:'blank',id:'f'+(++UID),'aria-label':'Blank '+(i+1),autocomplete:'off'});inputs.push(inp);body.append(inp)}});
+  return qcard({...b,q:''},ctx,{label:'Fill in the blanks',body,read:()=>inputs.some(x=>!x.value.trim())?null:inputs.map(x=>x.value),grade:v=>({ok:v.every((x,i)=>(acc[i]||[]).includes(norm(x)))}),reveal:()=>arr(b.answers).map(a=>Array.isArray(a)?a[0]:a).join(', ')}).card};
+R.free=(b,ctx)=>{const ta=h('textarea',{rows:4,id:'t'+(++UID),placeholder:'Answer in your own words'});
+  return qcard(b,ctx,{label:'In your own words · graded by Claude',check:'Submit for grading',body:h('div',{},ta),read:()=>ta.value.trim().length>2?ta.value.trim():null,
+    grade:async v=>{const r=await AI.json(gradePrompt(b,v,ctx),{tier:'quick'});const sc=clamp(Math.round(num(r&&r.score)),0,100);return{ok:sc>=70,feedback:`${sc}/100. ${str(r&&r.feedback)}`}}}).card};
+R.boardquiz=(b,ctx)=>{const body=h('div',{class:'stack'}),status=h('p',{class:'note'},'Click a piece, then the square it moves to.');let chosen=null,bd,q;
+  const mount=()=>{chosen=null;status.textContent='Click a piece, then the square it moves to.';bd=chessBoard(b.fen,{flip:!!b.flip,pick:m=>{chosen=m;bd.move(m.slice(0,2),m.slice(2,4));status.textContent=`Your move: ${m.slice(0,2)} to ${m.slice(2,4)}`;q.check.click()}});body.replaceChildren(bd.el,status)};
+  mount();
+  q=qcard({...b,q:b.prompt||b.q},ctx,{label:'Find the move',check:'Check move',body,read:()=>chosen,grade:m=>({ok:moveOk(b,m)}),reveal:()=>arr(b.answer).map(fmtMove).join(' or '),
+    after:()=>{const u=uciOf(arr(b.answer)[0]);if(u&&!u.startsWith('??'))bd.setArrows([[u.slice(0,2),u.slice(2,4)]],'good')},retry:mount});
+  return q.card};
+function renderBlock(b,ctx){const f=b&&R[b.type];if(!f)return null;try{return f(b,ctx)}catch(e){console.warn(e);return h('p',{class:'blk note'},'This part of the lesson could not be shown.')}}
+function cleanLesson(j){const blocks=arr(j&&j.blocks).filter(b=>b&&typeof b==='object'&&(TEACH.includes(b.type)||PRACTICE.includes(b.type)));if(blocks.length<3)throw{message:'The lesson came back incomplete. Try again.'};return{kind:'lesson',title:str(j.title)||'Lesson',blocks}}
+function fmtGiven(b,g){try{if(b.type==='mcq'||b.type==='tf')return g.map(i=>b.options[i]).join('; ');if(b.type==='order')return g.map(i=>b.items[i]).join(' > ');if(b.type==='match')return g.map((j,i)=>b.pairs[i][0]+' = '+b.pairs[j][1]).join('; ');return str(g).slice(0,300)}catch(e){return str(g).slice(0,300)}}
+
+/* ---------- tutor ---------- */
+const T={ctx:null,hist:[],el:$('#tutor'),log:$('#tLog'),inp:$('#tIn'),btn:$('#tutorBtn')};
+function setTutor(ctx,off){T.ctx=ctx;T.hist=[];T.log.replaceChildren(h('p',{class:'note'},ctx?'Ask anything about what you are studying. The tutor can see the lesson.':''));T.btn.hidden=!ctx&&!off;T.btn.disabled=!ctx;T.btn.textContent=ctx?'Ask tutor':'Tutor off';T.btn.title=off||'';if(!ctx)T.el.hidden=true}
+T.btn.onclick=()=>{T.el.hidden=!T.el.hidden;if(!T.el.hidden)T.inp.focus()};
+$('#tClose').onclick=()=>{T.el.hidden=true;T.btn.focus()};
+$('#tForm').onsubmit=e=>{e.preventDefault();const q=T.inp.value.trim();if(q&&T.ctx){T.inp.value='';ask(q)}};
+T.inp.addEventListener('keydown',e=>{if(e.key==='Enter'&&!e.shiftKey){e.preventDefault();$('#tForm').requestSubmit()}});
+async function ask(q){if(!T.ctx)return;T.el.hidden=false;T.log.append(h('div',{class:'msg u'},q));const a=h('div',{class:'msg a'},'Thinking');T.log.append(a);T.log.scrollTop=T.log.scrollHeight;
+  const pre=`You are the tutor inside "1-100", a learning app. Answer the learner's question about what they are studying. Be clear, concrete and brief (under 180 words unless they ask for more). Use **bold**, short paragraphs and "- " bullets only. If they ask for the answer to a practice question, give a hint first.\n\nWhat they are studying:\n${T.ctx}\n\nQuestion: `;
+  const past=T.hist.length>12?[T.hist[0],T.hist[1],...T.hist.slice(-8)]:T.hist;
+  const msgs=[...past,{role:'user',content:T.hist.length?q:pre+q}];
+  try{const r=await AI.text(msgs,{onText:u=>{a.textContent=u.text;T.log.scrollTop=T.log.scrollHeight}});a.innerHTML=md(r.text);T.hist=[...msgs,{role:'assistant',content:r.text}]}catch(e){a.textContent=errMsg(e)}}
+function wireListen(btn,L){AI.ready.then(()=>{if(!AI.tts)return;btn.hidden=false;let on=false;
+  btn.onclick=async()=>{if(on){try{AI.tts.stop()}catch(e){}return}
+    const lines=L.blocks.filter(x=>x.type==='text'||x.type==='callout').map(x=>plain(x.md||x.text)).filter(Boolean).flatMap(s=>s.match(/[\s\S]{1,1900}(\s|$)/g)||[]).map(text=>({text}));
+    if(!lines.length)return;on=true;btn.textContent='Stop';try{await AI.tts.speak(lines)}catch(e){if(e&&e.code==='not_granted')btn.hidden=true}on=false;btn.textContent='Listen'}})}
+
+/* ---------- views ---------- */
+function ruler(sc,n,mini){const per=100/n;return h('div',{class:'ruler'+(mini?' mini':''),role:'img','aria-label':`${sc} out of 100`,style:`--s:${sc}`},h('div',{class:'tape'},h('div',{class:'fillr'}),h('div',{class:'cursor'})),mini?null:h('div',{class:'rls'},Array.from({length:n+1},(_,i)=>h('span',{class:'rl',style:`left:${i*per}%`},i===0?1:Math.round(i*per)))))}
+function scribble(){const s=svgEl('svg',{viewBox:'0 0 220 90',class:'scrib','aria-hidden':'true'});s.append(svgEl('path',{pathLength:1,d:'M10 60C30 10 50 10 60 50S90 90 105 45 140 5 150 45 185 85 210 30'}));return s}
+function gen(t){
+  const ac=new AbortController(),count=h('span',{class:'mono'},'0'),err=h('div',{class:'err',hidden:true});
+  show(h('section',{class:'gen','aria-busy':'true'},scribble(),h('h2',{},t.title),h('p',{class:'muted',style:'max-width:52ch'},t.sub),h('p',{class:'note'},count,' characters written so far'),err,h('button',{class:'btn ghost sm',type:'button',onclick:()=>{ac.abort();t.back()}},'Cancel')));
+  AI.json(t.prompt,{tier:t.tier,signal:ac.signal,onChars:n=>{count.textContent=n.toLocaleString()}}).then(j=>{if(!ac.signal.aborted)t.onDone(j)}).catch(e=>{if(ac.signal.aborted)return;console.warn(e);err.hidden=false;err.replaceChildren(h('p',{},errMsg(e)),h('button',{class:'btn sm',type:'button',onclick:()=>gen(t)},'Try again'))});
+}
+async function showHome(){
+  setTutor(null);
+  const topic=h('input',{type:'text',id:'topic',placeholder:'Chess, Python, music theory, French, poker',autocomplete:'off',maxlength:120});
+  const notes=h('textarea',{id:'notes',rows:2,maxlength:600,placeholder:'Optional. For example: I know how the pieces move and want to beat my friends.'});
+  const form=h('form',{class:'maker'},h('label',{class:'f'},'What do you want to learn?',topic),h('label',{class:'f'},'Where are you starting from, and what is your goal?',notes),
+    h('div',{class:'chips'},['Chess','Python','Music theory','Spanish','Personal finance','Touch typing'].map(x=>h('button',{type:'button',class:'chip',onclick:()=>{topic.value=x;topic.focus()}},x))),
+    h('div',{class:'row'},h('button',{class:'btn',type:'submit'},'Build my 1-100'),h('span',{class:'note'},'Claude designs 10 stages in about a minute.')));
+  form.onsubmit=e=>{e.preventDefault();const x=topic.value.trim();if(!x){topic.focus();return}createCourse(x,notes.value.trim())};
+  const list=h('div',{class:'cards'},h('p',{class:'note'},'Loading your courses'));
+  const where=h('p',{class:'note'});
+  const tour=h('button',{class:'ccard',type:'button',onclick:showTour},h('span',{class:'eyebrow'},'Sample lesson · chess'),h('span',{class:'t'},'The knight fork'),h('span',{class:'muted'},'Try every lesson mechanic: a whiteboard drawing, a live board puzzle, a coded demo, flashcards and six question types. Only the written answer uses Claude.'));
+  show(h('div',{},
+    h('section',{class:'hero'},h('h1',{},'Learn anything from ',h('em',{},'1 to 100'),'.'),
+      h('p',{class:'lede'},'Name a skill. Claude maps it into ten stages, teaches each one on a whiteboard with drawings, live demos and practice, and only raises your number when a checkpoint proves you know it. 100 means fully learned: solid, not mastered.'),
+      h('div',{class:'stack',style:'gap:6px;max-width:560px'},ruler(37,10),h('p',{class:'note'},'Example: a chess course at 37 out of 100.'))),
+    form,
+    h('section',{class:'sec'},h('h2',{},'Your courses'),list,where),
+    h('section',{class:'sec'},h('h2',{},'See how a lesson works'),h('div',{class:'cards'},tour))));
+  const cs=await Store.courses().catch(e=>{console.warn(e);return[]});
+  where.textContent=Store.mode==='cloud'?'Progress is saved to your Claude account.':'Progress is saved in this browser only.';
+  list.replaceChildren(...(cs.length?cs.map(c=>{const cur=current(c),sc=score(c);return h('button',{class:'ccard',type:'button',onclick:()=>showCourse(c)},h('span',{class:'eyebrow'},c.topic),h('span',{class:'t'},c.title),h('span',{class:'n'},sc,h('span',{class:'note'},' /100')),ruler(sc,c.stages.length,true),h('span',{class:'note'},cur<c.stages.length?`Stage ${cur+1}: ${c.stages[cur].title}`:'Every stage passed'))}):[h('p',{class:'empty'},'No courses yet. Type a topic above and your first course appears here.')]));
+}
+function createCourse(topic,notes){
+  gen({title:`Mapping ${topic} from 1 to 100`,sub:'Claude is designing 10 stages, each with 3 lessons and a checkpoint you must pass with 80%.',prompt:coursePrompt(topic,notes),tier:'complex',back:showHome,onDone:j=>{
+    const stages=arr(j&&j.stages).filter(s=>s&&s.title&&arr(s.lessons).length).slice(0,10).map(s=>({title:str(s.title),goal:str(s.goal),benchmark:str(s.benchmark),concepts:arr(s.concepts).map(str).slice(0,8),lessons:arr(s.lessons).slice(0,4).map(l=>typeof l==='string'?{title:l,focus:''}:{title:str(l.title),focus:str(l.focus)})}));
+    if(stages.length<3)throw{message:'The course map came back incomplete. Try again.'};
+    const c={kind:'course',id:Date.now().toString(36)+Math.random().toString(36).slice(2,6),topic,notes,title:str(j.title)||topic,benchmark:str(j.benchmark)||'Solid, practical competence',stages,
+      prog:stages.map(s=>({done:s.lessons.map(()=>false),passed:false,best:0,last:0,attempts:0,missed:[],review:[],needReview:false})),createdAt:Date.now()};
+    save(c);showCourse(c)}});
+}
+function showCourse(c){
+  const sc=score(c),cur=current(c),n=c.stages.length;
+  setTutor(`Course: ${c.title} (topic: ${c.topic}). 100 means: ${c.benchmark}. Stages: ${c.stages.map((s,i)=>`${i+1}. ${s.title}`).join('; ')}. The learner is on stage ${Math.min(cur,n-1)+1} with a score of ${sc}/100.`);
+  show(h('div',{class:'stack'},
+    h('div',{class:'crumbs'},h('button',{class:'link',type:'button',onclick:showHome},'← All courses')),
+    h('div',{class:'c-head'},h('div',{},h('p',{class:'eyebrow'},c.topic),h('h1',{},c.title),h('p',{class:'muted'},h('strong',{},'100 means: '),c.benchmark)),h('div',{class:'big','aria-label':`Score ${sc} of 100`},h('span',{class:'num'},sc),h('span',{class:'of'},'/100'))),
+    ruler(sc,n),
+    cur>=n?h('div',{class:'done-bar'},h('p',{},h('strong',{},'You reached 100. '),'Every stage passed. Revisit any lesson to keep it fresh.')):null,
+    h('div',{class:'stages'},c.stages.map((st,i)=>stageRow(c,st,i,cur)))));
+}
+function stageRow(c,st,i,cur){
+  const p=c.prog[i],[lo,hi]=range(c,i),state=p.passed?'passed':i===cur?'current':'locked';
+  const pill=h('span',{class:'pill '+({passed:'on',current:'cur',locked:''}[state])},p.passed?`Passed · ${p.best}%`:state==='current'?(p.needReview?'Review needed':'In progress'):'Locked');
+  const row=(title,sub,done,dis,fn)=>h('button',{class:'lrow'+(done?' done':''),type:'button',disabled:dis,onclick:fn},h('span',{class:'ck','aria-hidden':'true'},done?'✓':''),h('span',{class:'lt'},h('strong',{},title),sub?h('span',{class:'note'},sub):null));
+  let gate=null;
+  if(state==='current'){
+    if(p.needReview)gate=h('div',{class:'row'},h('button',{class:'btn',type:'button',onclick:()=>openReview(c,i)},'Start the review lesson'),h('span',{class:'note'},`Last checkpoint: ${p.last}%. The checkpoint unlocks after the review.`));
+    else{const all=p.done.every(Boolean);gate=h('div',{class:'row'},h('button',{class:all?'btn':'btn ghost',type:'button',onclick:()=>openCheckpoint(c,i)},all?'Take the checkpoint':'Test out now'),h('span',{class:'note'},`Score 80% or more to reach ${hi}/100.`))}
+  }
+  return h('details',{class:'stage '+state,open:state==='current'},
+    h('summary',{},h('span',{class:'rng'},`${lo}-${hi}`),h('h3',{},st.title),pill),
+    h('div',{class:'st-body'},st.goal?h('p',{},st.goal):null,st.benchmark?h('p',{class:'muted'},h('strong',{},'You will be able to: '),st.benchmark):null,
+      st.concepts.length?h('div',{class:'concepts'},st.concepts.map(x=>h('span',{},x))):null,
+      h('div',{class:'lessons'},st.lessons.map((L,li)=>row(L.title,L.focus,p.done[li],state==='locked',()=>openLesson(c,i,li))),p.review.map(r=>row(r.title,'Re-teaches what you missed',r.done,false,()=>openLesson(c,i,null,r)))),gate));
+}
+async function openLesson(c,si,li,rv){
+  const key=rv?rv.key:`ls_${c.id}_${si}_${li}`;
+  const cached=await Store.get(key).catch(()=>null);
+  if(cached&&arr(cached.blocks).length)return presentLesson(c,si,li,rv,cached);
+  const st=c.stages[si];
+  gen({title:rv?'Building your review lesson':`Writing “${st.lessons[li].title}”`,sub:rv?'Claude is re-teaching what you missed, in a new way.':`Stage ${si+1}: ${st.title}. Lessons mix explanation, whiteboard drawings, demos and practice.`,
+    prompt:rv?reviewPrompt(c,si):lessonPrompt(c,si,li),tier:'default',back:()=>showCourse(c),onDone:j=>{
+      const L=cleanLesson(j);
+      if(rv&&!c.prog[si].review.some(r=>r.key===rv.key)){rv.title=/^review/i.test(L.title)?L.title:'Review: '+L.title;c.prog[si].review.push(rv);save(c)}
+      Store.set(key,JSON.parse(JSON.stringify(L))).catch(e=>console.warn(e));presentLesson(c,si,li,rv,L)}});
+}
+function openReview(c,si){const p=c.prog[si];openLesson(c,si,null,p.review.find(x=>!x.done)||{key:`rv_${c.id}_${si}_${p.attempts}`,title:'Review',done:false})}
+function presentLesson(c,si,li,rv,L){
+  const p=c.prog[si],st=c.stages[si];
+  showLesson(L,{backLabel:'Course',back:()=>showCourse(c),crumb:`${c.title} · Stage ${si+1}: ${st.title}`,topic:c.topic,wasDone:rv?rv.done:p.done[li],
+    ctx:`Course: ${c.title}. Stage ${si+1}: ${st.title} (${st.goal}). Lesson: ${L.title}.\n`+lessonText(L),
+    onComplete:()=>{if(rv){rv.done=true;p.needReview=false}else p.done[li]=true;save(c)},
+    next:()=>{if(rv)return h('button',{class:'btn',type:'button',onclick:()=>openCheckpoint(c,si)},'Retake the checkpoint');
+      const nx=st.lessons.findIndex((_,i)=>!p.done[i]);
+      if(nx>=0)return h('button',{class:'btn',type:'button',onclick:()=>openLesson(c,si,nx)},'Next: '+st.lessons[nx].title);
+      if(!p.passed&&si===current(c))return h('button',{class:'btn',type:'button',onclick:()=>openCheckpoint(c,si)},'Take the stage checkpoint');
+      return h('button',{class:'btn',type:'button',onclick:()=>showCourse(c)},'Back to the course')}});
+}
+const lessonText=L=>L.blocks.map(b=>b.md||b.q||b.prompt||b.caption||'').filter(Boolean).join('\n').slice(0,5000);
+function showLesson(L,o){
+  const ctx={mode:'lesson',topic:o.topic,total:0,resolved:0,report(){ctx.resolved++;upd()}};
+  const els=L.blocks.map(b=>{if(PRACTICE.includes(b.type))ctx.total++;return renderBlock(b,ctx)}).filter(Boolean);
+  const meter=h('span',{class:'note mono'}),bar=h('div',{class:'done-bar',hidden:true});let completed=false;
+  function upd(){meter.textContent=ctx.total?`${ctx.resolved}/${ctx.total} practice done`:'';if(!completed&&ctx.resolved>=ctx.total){completed=true;o.onComplete();bar.hidden=false;bar.replaceChildren(h('p',{},h('strong',{},'Lesson complete. '),h('span',{class:'muted'},'Progress saved.')),o.next())}}
+  setTutor(o.ctx);
+  const listen=h('button',{class:'btn ghost sm',type:'button',hidden:true},'Listen');wireListen(listen,L);
+  show(h('article',{class:'lesson'},
+    h('div',{class:'crumbs'},h('button',{class:'link',type:'button',onclick:o.back},'← '+o.backLabel),o.crumb?h('span',{},o.crumb):null),
+    h('h1',{},L.title),
+    h('div',{class:'tools'},o.wasDone?h('span',{class:'pill on'},'Completed before'):null,meter,h('span',{class:'grow'}),listen,h('button',{class:'btn ghost sm',type:'button',onclick:()=>ask('Explain this lesson a different way, with a new analogy and a fresh example.')},'Explain it differently')),
+    els,bar));
+  upd();
+}
+function openCheckpoint(c,si){
+  gen({title:`Building the stage ${si+1} checkpoint`,sub:'Every attempt gets fresh questions, so a pass means you really know it.',prompt:checkPrompt(c,si),tier:'default',back:()=>showCourse(c),onDone:j=>{
+    const qs=arr(j&&(j.questions||j.blocks)).filter(b=>b&&PRACTICE.includes(b.type)).slice(0,12);
+    if(qs.length<4)throw{message:'The checkpoint came back incomplete. Try again.'};showCheckpoint(c,si,qs)}});
+}
+function showCheckpoint(c,si,qs){
+  setTutor(null,'The tutor is off during checkpoints.');
+  const res=[],[,hi]=range(c,si),n=c.stages.length,prog=h('span',{class:'note mono'},`0/${qs.length} answered`),result=h('section',{class:'result',hidden:true,'aria-live':'polite'});
+  const ctx={mode:'check',topic:c.topic,report:(b,ok,g)=>{res.push({b,ok,g});prog.textContent=`${res.length}/${qs.length} answered`;if(res.length===qs.length)finish()}};
+  const items=qs.map((b,i)=>renderBlock({...b,_label:`Question ${i+1} of ${qs.length}`},ctx));
+  function finish(){
+    const ok=res.filter(r=>r.ok).length,pct=Math.round(100*ok/qs.length),p=c.prog[si],pass=pct>=80;
+    p.attempts++;p.last=pct;p.best=Math.max(p.best,pct);
+    if(pass){p.passed=true;p.needReview=false;p.missed=[]}else{p.needReview=true;p.missed=res.filter(r=>!r.ok).map(r=>({concept:str(r.b.concept)||'general',q:str(r.b.q||r.b.prompt).slice(0,300),given:fmtGiven(r.b,r.g)})).slice(0,8)}
+    save(c);result.hidden=false;result.className='result '+(pass?'pass':'fail');
+    result.replaceChildren(h('p',{class:'pct'},pct+'%'),
+      pass?h('h2',{},si+1===n?'You reached 100.':`Stage ${si+1} passed. You are at ${hi}/100.`):h('h2',{},'Not yet. You need 80%.'),
+      pass?h('p',{},si+1===n?'You have finished every stage of this course.':`Next up: ${c.stages[si+1].title}.`):h('p',{},'Your number stays where it is. Claude will re-teach what you missed in a new way, then you get a fresh checkpoint.'),
+      !pass&&p.missed.length?h('div',{},h('strong',{},'You missed:'),h('ul',{},[...new Set(p.missed.map(m=>m.concept))].map(x=>h('li',{},x)))):null,
+      h('div',{class:'row'},pass?(si+1<n?h('button',{class:'btn',type:'button',onclick:()=>openLesson(c,si+1,0)},`Start stage ${si+2}`):null):h('button',{class:'btn',type:'button',onclick:()=>openReview(c,si)},'Start the review lesson'),h('button',{class:'btn ghost',type:'button',onclick:()=>showCourse(c)},'Back to the course')));
+    result.scrollIntoView({behavior:reduced?'auto':'smooth',block:'center'});
+  }
+  show(h('article',{class:'lesson'},h('div',{class:'crumbs'},h('button',{class:'link',type:'button',onclick:()=>showCourse(c)},'← Course'),h('span',{},`${c.title} · Stage ${si+1}`)),
+    h('h1',{},`Stage ${si+1} checkpoint`),h('p',{class:'muted'},`${c.stages[si].title}. Score 80% to reach ${hi}/100. Each question gets one answer, and the tutor is off.`),
+    h('div',{class:'tools'},prog),items,result));
+}
+
+/* ---------- sample lesson (no Claude needed except the written answer) ---------- */
+const KNIGHT_DEMO=`<!doctype html><html><head><meta charset="utf-8"><style>
+body{margin:0;font:14px/1.4 system-ui,sans-serif;background:#f4f6f9;color:#151b2c;display:flex;flex-direction:column;align-items:center;gap:10px;padding:14px}
+canvas{width:min(92vw,290px);height:auto;border-radius:6px;cursor:pointer}
+</style></head><body><canvas id="c" width="320" height="320"></canvas><div id="t">Click any square to drop a knight there.</div><script>
+var c=document.getElementById('c'),x=c.getContext('2d'),S=40,k=null;
+function draw(){for(var r=0;r<8;r++)for(var f=0;f<8;f++){x.fillStyle=(r+f)%2?'#93a2bf':'#e9ecf2';x.fillRect(f*S,r*S,S,S)}
+if(!k)return;var J=[[1,2],[2,1],[-1,2],[-2,1],[1,-2],[2,-1],[-1,-2],[-2,-1]],n=0;
+J.forEach(function(j){var a=k[0]+j[0],b=k[1]+j[1];if(a<0||a>7||b<0||b>7)return;n++;x.fillStyle='rgba(36,72,224,.6)';x.beginPath();x.arc(a*S+S/2,b*S+S/2,9,0,7);x.fill()});
+x.fillStyle='#151b2c';x.font='32px serif';x.textAlign='center';x.textBaseline='middle';x.fillText('\\u265E\\uFE0E',k[0]*S+S/2,k[1]*S+S/2+2);
+document.getElementById('t').textContent='This knight reaches '+n+' squares. Try a corner, then the center.'}
+c.onclick=function(e){var b=c.getBoundingClientRect();k=[Math.floor((e.clientX-b.left)/b.width*8),Math.floor((e.clientY-b.top)/b.height*8)];draw()};draw();
+<\/script></body></html>`;
+const TOUR={title:'The knight fork',blocks:[
+  {type:'text',md:'A **fork** is one move that attacks two things at once. Your opponent can only save one of them, so you win the other.\n\nKnights are the best forking pieces. Their L-shaped jump cannot be blocked, and beginners often miss it coming.'},
+  {type:'drawing',caption:'One move, two threats. The defender can only answer one.',w:480,h:270,shapes:[
+    {s:'circle',x:240,y:190,r:30,label:'N',color:'blue',fill:true},
+    {s:'circle',x:100,y:62,r:28,label:'K',color:'red',fill:true},
+    {s:'circle',x:380,y:62,r:28,label:'R',color:'red',fill:true},
+    {s:'line',x1:218,y1:168,x2:124,y2:82,arrow:true,color:'blue'},
+    {s:'line',x1:262,y1:168,x2:356,y2:82,arrow:true,color:'blue'},
+    {s:'text',x:240,y:246,text:'one knight move',anchor:'middle',size:17},
+    {s:'text',x:100,y:112,text:'check!',anchor:'middle',size:15,color:'red'},
+    {s:'text',x:380,y:112,text:'free rook',anchor:'middle',size:15,color:'red'}]},
+  {type:'board',fen:'r3k3/2N3pp/8/8/8/8/5PPP/6K1 b - - 0 1',arrows:[['c7','e8'],['c7','a8']],marks:['c7'],caption:'The knight on c7 checks the king and attacks the rook. After the king moves, the knight takes the rook.'},
+  {type:'tf',q:'You can stop a knight fork by putting a piece in between the knight and its target.',answer:false,explain:'Knights jump. Nothing can block a knight\'s attack: you must move the target or capture the knight.'},
+  {type:'mcq',q:'Why is a fork that includes a **check** so strong?',options:['The opponent must answer the check first, so the other piece falls','A check always wins the game','The knight becomes protected','It forces a draw'],answer:0,explain:'A check must be answered on the very next move, which leaves no time to rescue the second target.'},
+  {type:'boardquiz',fen:'r3k3/6pp/8/1N6/8/8/5PPP/6K1 w - - 0 1',prompt:'White to move. Find the knight fork.',answer:['b5c7'],explain:'Knight to c7 checks the king on e8 and hits the rook on a8. Black must move the king, then the knight takes the rook.'},
+  {type:'demo',title:'Where can a knight jump?',height:400,html:KNIGHT_DEMO},
+  {type:'fill',q:'A knight in a corner reaches only ___ squares, while a knight in the center reaches ___.',answers:[['2','two'],['8','eight']],explain:'This is why players say "a knight on the rim is dim": central knights fork far more often.'},
+  {type:'order',q:'Put the forking routine in order.',items:['Spot two valuable pieces a knight\'s jump from the same square','Check that the square is safe for your knight','Jump in with the fork','Take whichever piece is left undefended'],explain:'Find targets first, then safety, then strike, then collect.'},
+  {type:'match',q:'Match each piece to its usual value in points.',pairs:[['Pawn','1'],['Knight','3'],['Rook','5'],['Queen','9']],explain:'Forking a rook with a knight wins about 2 points of material, which is often enough to win the game.'},
+  {type:'flashcards',cards:[{front:'Fork',back:'One move that attacks two or more pieces at once.'},{front:'Royal fork',back:'A knight fork of the king and queen.'},{front:'Pin',back:'An attack on a piece that cannot move without exposing something more valuable behind it.'}]},
+  {type:'free',q:'In your own words: why are knights the most common forking piece?',rubric:'Says that knights jump so their attacks cannot be blocked, and/or that their L-shaped move is easy to overlook, and/or that they attack up to 8 squares in many directions.',explain:'Knights jump, attack in eight directions, and move in a pattern people overlook.'},
+  {type:'callout',tone:'key',md:'- A fork attacks two targets with one move.\n- Forks with check are the strongest, because the check must be answered first.\n- Before every move, look for squares where your knight would hit two things.'}]};
+function showTour(){showLesson(TOUR,{backLabel:'Home',back:showHome,crumb:'Sample lesson · chess',topic:'Chess',ctx:'Sample chess lesson on knight forks.\n'+lessonText(TOUR),onComplete:()=>{},
+  next:()=>h('button',{class:'btn',type:'button',onclick:()=>{showHome().then(()=>{const t=$('#topic');if(t){t.value='Chess';t.focus()}})}},'Build a full chess 1-100')})}
+
+/* ---------- boot ---------- */
+$('#homeBtn').onclick=showHome;
+AI.ready.then(()=>{const p=$('#aiPill');p.className='pill '+(AI.s?'on':'off');p.textContent=AI.s?'Claude ready':'Claude unavailable';p.title=AI.s?'':'Open this page on claude.ai while signed in to generate courses.'});
+showHome();
+})();
+</script>
