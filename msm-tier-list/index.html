@@ -1,0 +1,390 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>MSM Island Tier List</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Lilita+One&family=Nunito:wght@500;700;800&display=swap">
+<style>
+/* VOICE occasion: a fan tool for a bright monster music game
+   IDEA the game's own chunky menu panels: cream boards, thick brown outlines, candy buttons
+   PICTURE the tier board itself, full of official island and act icons
+   COLOUR sky blue ground, cream panels, cocoa outlines, tier rainbow; night = Mirror-timeline indigo
+   TYPE Lilita One + Nunito
+   LAYOUT PC: board left, sticky icon pool right; under 1100px the pool drops below the board */
+:root{color-scheme:light dark;
+--bg:light-dark(#57c3ee,#141634);--bg2:light-dark(#8ad8f5,#1f2250);
+--panel:light-dark(#fff7e3,#252a55);--panel2:light-dark(#f3e4bf,#1b1f44);
+--line:light-dark(#3d2914,#05061a);--ink:light-dark(#2e1f0f,#f1ecff);--soft:light-dark(#6d5539,#b8b3dc);
+--go:light-dark(#62c629,#5bc433);--go2:light-dark(#3f8f14,#33861a);--sel:#ffe14d;--warn:#ff5a4f}
+:root[data-theme=light]{color-scheme:light}
+:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font:500 16px/1.45 Nunito,system-ui,sans-serif;overflow-x:clip;min-height:100vh}
+.wrap{max-width:1560px;margin:0 auto;padding-block:20px 40px;padding-left:max(2.5vw,16px,env(safe-area-inset-left,0px));padding-right:max(2.5vw,16px,env(safe-area-inset-right,0px))}
+header{display:flex;flex-wrap:wrap;align-items:center;gap:14px 24px;margin-bottom:18px}
+h1{font:400 clamp(28px,2.8vw,42px)/1.05 "Lilita One",Nunito,sans-serif;letter-spacing:-.01em;margin:0;color:#fff;-webkit-text-stroke:2px var(--line);paint-order:stroke fill;text-shadow:0 4px 0 var(--line)}
+.tabs{display:flex;gap:8px;flex-wrap:wrap}
+.tab{display:flex;align-items:center;gap:8px;font:400 19px/1 "Lilita One",sans-serif;color:var(--ink);background:var(--panel2);border:3px solid var(--line);border-radius:14px;padding:6px 14px 6px 8px;cursor:pointer;box-shadow:0 4px 0 var(--line)}
+.tab img{width:40px;height:30px;object-fit:contain}
+.tab small{font:800 14px Nunito,sans-serif;color:var(--soft)}
+.tab[aria-selected=true]{background:var(--sel);color:#2e1f0f}
+.tab[aria-selected=true] small{color:#6d5539}
+.tab:active{transform:translateY(3px);box-shadow:0 1px 0 var(--line)}
+.tools{display:flex;gap:8px;flex-wrap:wrap;margin-left:auto}
+.btn{font:800 15px Nunito,sans-serif;color:var(--ink);background:var(--panel);border:3px solid var(--line);border-radius:12px;padding:7px 14px;cursor:pointer;box-shadow:0 3px 0 var(--line);white-space:nowrap}
+.btn:hover{background:var(--panel2)}
+.btn:active{transform:translateY(2px);box-shadow:0 1px 0 var(--line)}
+.btn:disabled{color:var(--soft);border-color:var(--soft);box-shadow:0 3px 0 var(--soft);cursor:default;transform:none;background:var(--panel)}
+.btn.go{background:var(--go);color:#fff;-webkit-text-stroke:.4px var(--go2)}
+.btn.warn{background:var(--warn);color:#fff}
+.btn:focus-visible,.tab:focus-visible,.tile:focus-visible{outline:3px solid #fff;outline-offset:2px}
+.layout{display:grid;gap:18px;grid-template-columns:minmax(0,1fr)}
+@media(min-width:1100px){.layout{grid-template-columns:minmax(0,1fr) minmax(340px,30%)}.pool{position:sticky;top:12px;max-height:calc(100vh - 24px);display:flex;flex-direction:column}.pool-body{overflow:auto}}
+.panel{background:var(--panel);border:4px solid var(--line);border-radius:20px;box-shadow:0 6px 0 var(--line)}
+.board{overflow:hidden}
+.row{display:grid;grid-template-columns:clamp(74px,8vw,112px) minmax(0,1fr) auto;border-bottom:4px solid var(--line);min-height:var(--rowh)}
+.row:last-child{border-bottom:0}
+.label{display:flex;align-items:center;justify-content:center;text-align:center;padding:8px;border-right:4px solid var(--line);font:400 clamp(24px,2.6vw,36px)/1.05 "Lilita One",sans-serif;color:#2e1f0f;overflow-wrap:anywhere;outline:none;cursor:text}
+.label:focus{box-shadow:inset 0 0 0 3px #fff}
+.drop{display:flex;flex-wrap:wrap;align-content:flex-start;gap:8px;padding:8px;background:var(--panel2);cursor:default;position:relative}
+.drop.over,.pool-body.over{background:color-mix(in srgb,var(--sel) 30%,var(--panel2))}
+.drop .hint{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;color:var(--soft);font-weight:700;pointer-events:none;padding:8px;text-align:center}
+.rowtools{display:grid;grid-template-columns:repeat(2,30px);align-content:center;gap:4px;padding:6px;border-left:4px solid var(--line);background:var(--panel)}
+.mini{width:30px;height:28px;display:grid;place-items:center;border:2px solid var(--line);border-radius:8px;background:var(--panel);color:var(--ink);cursor:pointer;padding:0}
+.mini:hover{background:var(--sel);color:#2e1f0f}
+.mini svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:2.6;stroke-linecap:round;stroke-linejoin:round}
+.mini input{opacity:0;position:absolute;width:1px;height:1px}
+.swatch{position:relative}
+.swatch i{width:16px;height:16px;border-radius:50%;border:2px solid var(--line);display:block}
+.tile{position:relative;width:var(--tw);display:flex;flex-direction:column;align-items:center;gap:2px;padding:4px 4px 5px;border:3px solid transparent;border-radius:12px;cursor:grab;user-select:none;background:transparent}
+.tile:hover{background:color-mix(in srgb,var(--panel) 70%,transparent);border-color:color-mix(in srgb,var(--line) 35%,transparent)}
+.tile img{width:100%;aspect-ratio:var(--ar);object-fit:contain;pointer-events:none;filter:drop-shadow(0 2px 0 rgba(0,0,0,.25))}
+.tile span{font-size:13px;font-weight:800;line-height:1.15;text-align:center;color:var(--ink);max-width:100%}
+.tile.sel{border-color:var(--line);background:var(--sel)}
+.tile.sel span{color:#2e1f0f}
+.tile.dragging{opacity:.35}
+.tile .ph{width:100%;aspect-ratio:var(--ar);display:grid;place-items:center;border-radius:12px;border:3px dashed var(--soft);font:400 26px "Lilita One",sans-serif;color:var(--soft)}
+.caret{width:6px;align-self:stretch;min-height:60px;border-radius:3px;background:var(--line)}
+.under{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-top:16px}
+.keys{display:flex;flex-wrap:wrap;gap:6px 16px;margin-left:auto;font-size:14px;color:#10324a;font-weight:700}
+:root[data-theme=dark] .keys{color:var(--soft)}
+@media(prefers-color-scheme:dark){:root:not([data-theme=light]) .keys{color:var(--soft)}}
+kbd{font:800 13px Nunito,sans-serif;background:var(--panel);color:var(--ink);border:2px solid var(--line);border-bottom-width:4px;border-radius:6px;padding:0 6px}
+.pool-head{padding:14px 16px 10px;border-bottom:4px solid var(--line)}
+.pool-head h2{font:400 26px/1 "Lilita One",sans-serif;margin:0 0 2px}
+.pool-head p{margin:0 0 10px;color:var(--soft);font-weight:700;font-size:15px}
+.search{width:100%;font:700 16px Nunito,sans-serif;color:var(--ink);background:var(--panel2);border:3px solid var(--line);border-radius:12px;padding:8px 12px}
+.chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}
+.chip{font:800 14px Nunito,sans-serif;border:2px solid var(--line);border-radius:999px;padding:4px 10px;background:var(--panel2);color:var(--ink);cursor:pointer}
+.chip[aria-pressed=true]{background:var(--go);color:#fff}
+.pool-body{padding:10px 12px 14px;background:var(--panel2);border-radius:0 0 16px 16px;min-height:160px}
+.group h3{font:400 18px/1.1 "Lilita One",sans-serif;margin:10px 4px 6px;display:flex;gap:8px;align-items:baseline}
+.group h3 small{font:800 13px Nunito,sans-serif;color:var(--soft)}
+.grid{display:flex;flex-wrap:wrap;gap:6px}
+.empty{color:var(--soft);font-weight:700;padding:18px 6px;text-align:center}
+.toast{position:fixed;left:50%;bottom:calc(18px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);background:var(--line);color:#fff;font-weight:800;padding:10px 18px;border-radius:12px;pointer-events:none;opacity:0;transition:opacity .2s}
+.toast.show{opacity:1}
+.copyout{width:100%;min-height:150px;margin-top:12px;font:700 15px/1.5 Nunito,sans-serif;color:var(--ink);background:var(--panel);border:3px solid var(--line);border-radius:12px;padding:10px 12px}
+.credit{margin-top:22px;font-size:13px;color:#10324a;font-weight:700}
+:root[data-theme=dark] .credit{color:var(--soft)}
+@media(prefers-color-scheme:dark){:root:not([data-theme=light]) .credit{color:var(--soft)}}
+.credit a{color:inherit}
+@media(max-width:700px){.rowtools{display:none}.row{grid-template-columns:72px minmax(0,1fr)}.keys{display:none}.tools{margin-left:0}}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1>My Singing Monsters tier list</h1>
+    <div class="tabs" role="tablist">
+      <button class="tab" role="tab" id="tab-islands" data-board="islands"><img src="icons/plant-island.png" alt="">Islands <small id="cnt-islands"></small></button>
+      <button class="tab" role="tab" id="tab-clubbox" data-board="clubbox"><img src="icons/clubbox-map-pin.png" alt="">Clubbox Acts <small id="cnt-clubbox"></small></button>
+    </div>
+    <div class="tools">
+      <button class="btn" id="undo" title="Undo (Ctrl+Z)">Undo</button>
+      <button class="btn" id="redo" title="Redo (Ctrl+Y)">Redo</button>
+      <button class="btn" id="copy">Copy as text</button>
+      <button class="btn warn" id="clear">Clear board</button>
+    </div>
+  </header>
+
+  <div class="layout">
+    <main>
+      <section class="panel board" id="board" aria-label="Tier board"></section>
+      <div class="under">
+        <button class="btn go" id="addtier">Add tier</button>
+        <button class="btn" id="resettiers">Reset tier names</button>
+        <div class="keys">
+          <span><kbd>Drag</kbd> icons into rows</span>
+          <span>Click an icon, then <kbd>1</kbd>–<kbd>9</kbd> or a tier letter</span>
+          <span><kbd>←</kbd><kbd>→</kbd> reorder</span>
+          <span><kbd>Del</kbd> unrank</span>
+        </div>
+      </div>
+      <textarea class="copyout" id="copyout" readonly hidden aria-label="Tier list as text"></textarea>
+    </main>
+    <aside class="panel pool" id="pool">
+      <div class="pool-head">
+        <h2 id="pool-title">Unranked</h2>
+        <p id="pool-count"></p>
+        <input class="search" id="search" type="search" placeholder="Search by name" autocomplete="off">
+        <div class="chips" id="chips"></div>
+      </div>
+      <div class="pool-body" id="poolbody"></div>
+    </aside>
+  </div>
+  <p class="credit">Icons and logos are the official in-game art from <a href="https://mysingingmonsters.fandom.com/wiki/Islands">the My Singing Monsters Wiki</a>, © Big Blue Bubble. Fan-made tool. Your rankings are saved in this browser.</p>
+</div>
+<div class="toast" id="toast" role="status"></div>
+
+<script>
+{
+const MAIN='Main timeline',MIRROR='Mirror timeline',DOF='Dawn of Fire';
+const I=(id,name,group,kind)=>({id,name,group,kind});
+const ISLANDS=[
+  I('plant-island','Plant Island',MAIN,'Natural Island'),
+  I('cold-island','Cold Island',MAIN,'Natural Island'),
+  I('air-island','Air Island',MAIN,'Natural Island'),
+  I('water-island','Water Island',MAIN,'Natural Island'),
+  I('earth-island','Earth Island',MAIN,'Natural Island'),
+  I('shugabush-island','Shugabush Island',MAIN,'Legendary Island'),
+  I('bbliszard-island','bbli$zard Island',MAIN,'Legendary Island'),
+  I('fire-haven','Fire Haven',MAIN,'Fire Island'),
+  I('fire-oasis','Fire Oasis',MAIN,'Fire Island'),
+  I('light-island','Light Island',MAIN,'Magical Island'),
+  I('psychic-island','Psychic Island',MAIN,'Magical Island'),
+  I('faerie-island','Faerie Island',MAIN,'Magical Island'),
+  I('bone-island','Bone Island',MAIN,'Magical Island'),
+  I('the-colossingum','The Colossingum',MAIN,'Teleport island'),
+  I('ethereal-island','Ethereal Island',MAIN,'Teleport island'),
+  I('mythical-island','Mythical Island',MAIN,'Teleport island'),
+  I('magical-sanctum','Magical Sanctum',MAIN,'Teleport island'),
+  I('magical-nexus','Magical Nexus',MAIN,'Transpose island'),
+  I('paironormal-carnival-major','Paironormal Carnival (Major)',MAIN,'Transpose island'),
+  I('seasonal-shanty','Seasonal Shanty',MAIN,'Teleport island'),
+  I('amber-island','Amber Island',MAIN,'Zapping island'),
+  I('wublin-island','Wublin Island',MAIN,'Zapping island'),
+  I('celestial-island','Celestial Island',MAIN,'Zapping island'),
+  I('gold-island','Gold Island',MAIN,'Placement island'),
+  I('ethereal-workshop','Ethereal Workshop',MAIN,'Ethereal breeding island'),
+  I('tribal-island','Tribal Island',MAIN,'Community island'),
+  I('composer-island','Composer Island',MAIN,'Song-making island'),
+  I('mirror-plant-island','Mirror Plant Island',MIRROR,'Mirror Natural'),
+  I('mirror-cold-island','Mirror Cold Island',MIRROR,'Mirror Natural'),
+  I('mirror-air-island','Mirror Air Island',MIRROR,'Mirror Natural'),
+  I('mirror-water-island','Mirror Water Island',MIRROR,'Mirror Natural'),
+  I('mirror-earth-island','Mirror Earth Island',MIRROR,'Mirror Natural'),
+  I('plasma-islet','Plasma Islet',MIRROR,'Ethereal Islet'),
+  I('mech-islet','Mech Islet',MIRROR,'Ethereal Islet'),
+  I('shadow-islet','Shadow Islet',MIRROR,'Ethereal Islet'),
+  I('crystal-islet','Crystal Islet',MIRROR,'Ethereal Islet'),
+  I('mirror-light-island','Mirror Light Island',MIRROR,'Mirror Magical'),
+  I('mirror-psychic-island','Mirror Psychic Island',MIRROR,'Mirror Magical'),
+  I('mirror-faerie-island','Mirror Faerie Island',MIRROR,'Mirror Magical'),
+  I('mirror-bone-island','Mirror Bone Island',MIRROR,'Mirror Magical'),
+  I('paironormal-carnival-minor','Paironormal Carnival (Minor)',MIRROR,'Transpose island'),
+  I('the-continent','The Continent',DOF,'Plant, Cold, Air, Water and Earth Lands'),
+  I('party-island','Party Island',DOF,'Outer Island'),
+  I('space-island','Space Island',DOF,'Outer Island'),
+  I('cloud-island','Cloud Island',DOF,'Outer Island'),
+  I('cave-island','Cave Island',DOF,'Outer Island'),
+  I('wanderer-island','Wanderer Island',DOF,'Seasonal island'),
+  I('starhenge','Starhenge',DOF,'Celestial island')
+];
+const LIVE='Released acts',SOON='Upcoming acts';
+const A=(id,name,group,kind,logo=true)=>({id,name,group,kind,logo});
+const ACTS=[
+  A('pomily-family-band','Pomily Family Band',LIVE,'"Hey Na Na" · bubblegum pop · Feb 2026'),
+  A('blitherphish','BlitherPhish',LIVE,'"Halfpipe" · pop-punk · Mar 2026'),
+  A('waveform','Waveform',LIVE,'"(Turn Into A) Monster" · hip-hop / R&B · Apr 2026'),
+  A('lvx-lvmenz','LVX LVMENZ',LIVE,'"lit" · phonk · Jul 2026'),
+  A('rapture-in-ruins','Rapture in Ruins',LIVE,'"Forever Lost" · symphonic metal · Oct 2026'),
+  A('albuquirky','Albuquirky!',SOON,'Due Dec 9, 2026 · no logo yet',false),
+  A('caught-in-the-act','Caught in the Act',SOON,'Due early 2027 · no logo yet',false)
+];
+const BOARDS={
+  islands:{items:ISLANDS,groups:[MAIN,MIRROR,DOF],noun:'islands',tw:'clamp(84px,7.4vw,112px)',ar:'4/3',rowh:'112px'},
+  clubbox:{items:ACTS,groups:[LIVE,SOON],noun:'acts',tw:'clamp(92px,8vw,124px)',ar:'1/1',rowh:'136px'}
+};
+const DEFAULT_TIERS=[['S','#ff6b6b'],['A','#ffa94d'],['B','#ffd43b'],['C','#8ce99a'],['D','#74c0fc'],['F','#b197fc']];
+const COLORS=['#ff6b6b','#ffa94d','#ffd43b','#8ce99a','#74c0fc','#b197fc','#f783ac','#ced4da'];
+const freshTiers=()=>DEFAULT_TIERS.map(([label,color],i)=>({id:'t'+i+Date.now().toString(36),label,color,items:[]}));
+const blank=()=>({islands:{tiers:freshTiers(),off:[]},clubbox:{tiers:freshTiers(),off:[]},tab:'islands'});
+const KEY='msm-tier-list-v1';
+const $=s=>document.querySelector(s);
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+let S,sel=null,query='',dragId=null,colorBase=null;
+const H={islands:{u:[],r:[]},clubbox:{u:[],r:[]}};
+const hist=()=>H[S.tab];
+
+function valid(st){
+  if(!st||!st.islands||!st.clubbox)return null;
+  for(const b of Object.keys(BOARDS)){
+    const ids=new Set(BOARDS[b].items.map(x=>x.id)),seen=new Set();
+    if(!Array.isArray(st[b].tiers))return null;
+    st[b].off=Array.isArray(st[b].off)?st[b].off:[];
+    for(const t of st[b].tiers){t.items=(t.items||[]).filter(id=>ids.has(id)&&!seen.has(id)&&seen.add(id));t.label=String(t.label??'');t.color=/^#[0-9a-f]{6}$/i.test(t.color)?t.color:'#ced4da'}
+  }
+  st.tab=BOARDS[st.tab]?st.tab:'islands';
+  return st;
+}
+function save(){try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}}
+function load(hot){
+  if(hot&&hot.S)return valid(hot.S);
+  try{return valid(JSON.parse(localStorage.getItem(KEY)))}catch(e){return null}
+}
+function snap(json){const h=hist();h.u.push(json||JSON.stringify(B()));if(h.u.length>200)h.u.shift();h.r=[]}
+function commit(fn){snap();fn();save();render()}
+function step(from,to){const h=hist();if(!h[from].length)return;h[to].push(JSON.stringify(B()));S[S.tab]=JSON.parse(h[from].pop());sel=null;save();render()}
+const B=()=>S[S.tab],cfg=()=>BOARDS[S.tab];
+const byId=id=>cfg().items.find(x=>x.id===id);
+const tierOf=id=>B().tiers.find(t=>t.items.includes(id));
+function pull(id){for(const t of B().tiers){const i=t.items.indexOf(id);if(i>=0)t.items.splice(i,1)}}
+function place(id,tierId,index){
+  pull(id);
+  if(tierId==null)return;
+  const t=B().tiers.find(x=>x.id===tierId);if(!t)return;
+  t.items.splice(index==null?t.items.length:Math.min(index,t.items.length),0,id);
+}
+
+function tileHTML(it){
+  const pic=it.logo===false?`<div class="ph" aria-hidden="true">?</div>`:`<img src="icons/${it.id}.png" alt="" loading="lazy" draggable="false">`;
+  return `<div class="tile${sel===it.id?' sel':''}" draggable="true" tabindex="0" data-id="${it.id}" title="${esc(it.name)} — ${esc(it.kind)}">${pic}<span>${esc(it.name)}</span></div>`;
+}
+const svg=d=>`<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${d}"/></svg>`;
+function render(){
+  const c=cfg(),b=B(),ranked=new Set(b.tiers.flatMap(t=>t.items));
+  document.body.style.setProperty('--tw',c.tw);document.body.style.setProperty('--ar',c.ar);document.body.style.setProperty('--rowh',c.rowh);
+  for(const k of Object.keys(BOARDS)){
+    const n=S[k].tiers.reduce((a,t)=>a+t.items.length,0);
+    $('#cnt-'+k).textContent=n+'/'+BOARDS[k].items.length;
+    $('#tab-'+k).setAttribute('aria-selected',k===S.tab);
+  }
+  $('#board').innerHTML=b.tiers.map((t,i)=>`<div class="row" data-tier="${t.id}">
+    <div class="label" style="background:${t.color}" contenteditable="plaintext-only" spellcheck="false" data-label="${t.id}" title="Click to rename">${esc(t.label)}</div>
+    <div class="drop" data-zone="${t.id}">${t.items.map(id=>tileHTML(byId(id))).join('')}${i===0&&!ranked.size?`<div class="hint">Drag ${c.noun} here, or click one and press a tier letter</div>`:''}</div>
+    <div class="rowtools">
+      <button class="mini" data-act="up" data-t="${t.id}" title="Move tier up" ${i===0?'disabled':''}>${svg('M6 15l6-6 6 6')}</button>
+      <label class="mini swatch" title="Tier colour"><i style="background:${t.color}"></i><input type="color" value="${t.color}" data-color="${t.id}"></label>
+      <button class="mini" data-act="down" data-t="${t.id}" title="Move tier down" ${i===b.tiers.length-1?'disabled':''}>${svg('M6 9l6 6 6-6')}</button>
+      <button class="mini" data-act="del" data-t="${t.id}" title="Delete tier (its ${c.noun} go back to the pool)">${svg('M6 6l12 12M18 6L6 18')}</button>
+    </div></div>`).join('');
+  $('#chips').innerHTML=c.groups.map(g=>`<button class="chip" data-chip="${esc(g)}" aria-pressed="${!b.off.includes(g)}">${esc(g)} · ${c.items.filter(x=>x.group===g).length}</button>`).join('');
+  const q=query.trim().toLowerCase();
+  const left=c.items.filter(x=>!ranked.has(x.id));
+  $('#pool-title').textContent='Unranked '+c.noun;
+  $('#pool-count').textContent=left.length?`${left.length} of ${c.items.length} still to rank`:`All ${c.items.length} ${c.noun} ranked`;
+  const html=c.groups.filter(g=>!b.off.includes(g)).map(g=>{
+    const list=left.filter(x=>x.group===g&&(!q||x.name.toLowerCase().includes(q)||x.kind.toLowerCase().includes(q)));
+    return list.length?`<div class="group"><h3>${esc(g)} <small>${list.length}</small></h3><div class="grid">${list.map(tileHTML).join('')}</div></div>`:'';
+  }).join('');
+  $('#poolbody').innerHTML=html||`<div class="empty">${left.length?'Nothing matches here. Clear the search or turn a group back on.':'Every '+c.noun.replace(/s$/,'')+' has a spot. Drag one back here to unrank it.'}</div>`;
+  $('#undo').disabled=!hist().u.length;$('#redo').disabled=!hist().r.length;
+  if(sel){const el=document.querySelector(`.tile[data-id="${sel}"]`);if(el&&document.activeElement!==el&&!document.activeElement?.isContentEditable)el.focus({preventScroll:true})}
+}
+
+let toastT;
+function toast(m){const t=$('#toast');t.textContent=m;t.classList.add('show');clearTimeout(toastT);toastT=setTimeout(()=>t.classList.remove('show'),1800)}
+
+// tabs, tools
+document.querySelectorAll('.tab').forEach(b=>b.addEventListener('click',()=>{S.tab=b.dataset.board;sel=null;query='';$('#search').value='';$('#copyout').hidden=true;save();render()}));
+$('#undo').onclick=()=>step('u','r');
+$('#redo').onclick=()=>step('r','u');
+$('#addtier').onclick=()=>commit(()=>{const n=B().tiers.length;B().tiers.push({id:'t'+Date.now().toString(36),label:'New',color:COLORS[n%COLORS.length],items:[]})});
+$('#resettiers').onclick=()=>commit(()=>{B().tiers.forEach((t,i)=>{if(DEFAULT_TIERS[i]){t.label=DEFAULT_TIERS[i][0];t.color=DEFAULT_TIERS[i][1]}})});
+let armed=0;
+$('#clear').onclick=e=>{
+  if(Date.now()-armed<3000){armed=0;e.target.textContent='Clear board';commit(()=>{S[S.tab]={tiers:freshTiers(),off:B().off}});toast('Board cleared. Undo brings it back.');return}
+  armed=Date.now();e.target.textContent='Click again to clear';setTimeout(()=>{if(armed&&Date.now()-armed>=2900){armed=0;e.target.textContent='Clear board'}},3000);
+};
+$('#copy').onclick=async()=>{
+  const lines=B().tiers.map(t=>`${t.label||'(blank)'}: ${t.items.map(id=>byId(id).name).join(', ')||'—'}`);
+  const text=`My Singing Monsters ${S.tab==='islands'?'island':'Clubbox Act'} tier list\n`+lines.join('\n');
+  const box=$('#copyout');box.value=text;
+  try{await navigator.clipboard.writeText(text);box.hidden=true;toast('Copied to clipboard')}catch(e){box.hidden=false;box.focus();box.select();toast('Copy was blocked, so the text is below the board')}
+};
+$('#search').addEventListener('input',e=>{query=e.target.value;render()});
+$('#chips').addEventListener('click',e=>{const g=e.target.closest('[data-chip]')?.dataset.chip;if(!g)return;const off=B().off;const i=off.indexOf(g);i>=0?off.splice(i,1):off.push(g);save();render()});
+
+// tier row tools
+$('#board').addEventListener('click',e=>{
+  const btn=e.target.closest('button[data-act]');
+  if(btn){const tiers=B().tiers,i=tiers.findIndex(t=>t.id===btn.dataset.t);
+    commit(()=>{
+      if(btn.dataset.act==='up'&&i>0)[tiers[i-1],tiers[i]]=[tiers[i],tiers[i-1]];
+      if(btn.dataset.act==='down'&&i<tiers.length-1)[tiers[i+1],tiers[i]]=[tiers[i],tiers[i+1]];
+      if(btn.dataset.act==='del')tiers.splice(i,1);
+    });return}
+  const zone=e.target.closest('.drop');
+  if(zone&&sel&&!e.target.closest('.tile')){commit(()=>place(sel,zone.dataset.zone));}
+});
+$('#board').addEventListener('input',e=>{if(e.target.type==='color'){if(!colorBase)colorBase=JSON.stringify(B());const t=B().tiers.find(x=>x.id===e.target.dataset.color);t.color=e.target.value;e.target.previousElementSibling.style.background=t.color;e.target.closest('.row').querySelector('.label').style.background=t.color}});
+$('#board').addEventListener('change',e=>{if(e.target.type==='color'){snap(colorBase);colorBase=null;save();render()}});
+$('#board').addEventListener('keydown',e=>{if(e.target.dataset.label&&e.key==='Enter'){e.preventDefault();e.target.blur()}});
+$('#board').addEventListener('focusout',e=>{const id=e.target.dataset?.label;if(!id)return;const t=B().tiers.find(x=>x.id===id);const v=e.target.textContent.trim().slice(0,40);if(t&&v!==t.label)commit(()=>{t.label=v})});
+$('#poolbody').addEventListener('click',e=>{if(sel&&!e.target.closest('.tile')&&tierOf(sel)){const id=sel;commit(()=>pull(id))}});
+
+// selection + keyboard
+document.addEventListener('click',e=>{
+  const t=e.target.closest('.tile');
+  if(t){sel=sel===t.dataset.id?null:t.dataset.id;render();return}
+  if(!e.target.closest('.drop,.pool-body,.rowtools,.btn,.chip,.search,.label'))if(sel){sel=null;render()}
+});
+document.addEventListener('dblclick',e=>{const t=e.target.closest('.tile');if(t&&tierOf(t.dataset.id)){const id=t.dataset.id;sel=null;commit(()=>pull(id))}});
+document.addEventListener('keydown',e=>{
+  if(e.target.isContentEditable||e.target.tagName==='INPUT')return;
+  const mod=e.ctrlKey||e.metaKey;
+  if(mod&&e.key.toLowerCase()==='z'){e.preventDefault();(e.shiftKey?$('#redo'):$('#undo')).click();return}
+  if(mod&&e.key.toLowerCase()==='y'){e.preventDefault();$('#redo').click();return}
+  if(mod||e.altKey)return;
+  if(e.key==='Escape'&&sel){sel=null;render();return}
+  if(!sel)return;
+  const tiers=B().tiers,id=sel;
+  let target=null;
+  if(/^[1-9]$/.test(e.key))target=tiers[+e.key-1];
+  else if(e.key.length===1)target=tiers.find(t=>t.label.toUpperCase()===e.key.toUpperCase());
+  if(target){e.preventDefault();commit(()=>place(id,target.id));return}
+  if(e.key==='Delete'||e.key==='Backspace'||e.key==='0'){e.preventDefault();if(tierOf(id))commit(()=>pull(id));return}
+  if(e.key==='ArrowLeft'||e.key==='ArrowRight'){const t=tierOf(id);if(!t)return;e.preventDefault();const i=t.items.indexOf(id),j=i+(e.key==='ArrowLeft'?-1:1);if(j<0||j>=t.items.length)return;commit(()=>{t.items.splice(i,1);t.items.splice(j,0,id)})}
+  if(e.key==='ArrowUp'||e.key==='ArrowDown'){const t=tierOf(id);if(!t)return;e.preventDefault();const k=tiers.indexOf(t)+(e.key==='ArrowUp'?-1:1);if(k>=0&&k<tiers.length)commit(()=>place(id,tiers[k].id))}
+});
+
+// drag and drop
+const caret=document.createElement('div');caret.className='caret';
+function dropIndex(zone,x,y){
+  const tiles=[...zone.querySelectorAll('.tile:not(.dragging)')];
+  for(let i=0;i<tiles.length;i++){const r=tiles[i].getBoundingClientRect();if(y<r.top)return i;if(y<=r.bottom&&x<r.left+r.width/2)return i}
+  return tiles.length;
+}
+document.addEventListener('dragstart',e=>{const t=e.target.closest?.('.tile');if(!t)return;dragId=t.dataset.id;sel=null;e.dataTransfer.effectAllowed='move';try{e.dataTransfer.setData('text/plain',dragId)}catch(_){};const img=t.querySelector('img');if(img)e.dataTransfer.setDragImage(img,img.width/2,img.height/2);requestAnimationFrame(()=>t.classList.add('dragging'))});
+document.addEventListener('dragend',()=>{dragId=null;caret.remove();document.querySelectorAll('.over,.dragging').forEach(n=>n.classList.remove('over','dragging'))});
+document.addEventListener('dragover',e=>{
+  if(!dragId)return;
+  const zone=e.target.closest('.drop'),pool=e.target.closest('.pool');
+  document.querySelectorAll('.over').forEach(n=>n!==zone&&n.classList.remove('over'));
+  if(zone){e.preventDefault();e.dataTransfer.dropEffect='move';zone.classList.add('over');const tiles=[...zone.querySelectorAll('.tile:not(.dragging)')],i=dropIndex(zone,e.clientX,e.clientY);const ref=tiles[i]||null;if(caret.parentNode!==zone||caret.nextSibling!==ref)zone.insertBefore(caret,ref)}
+  else if(pool){e.preventDefault();caret.remove();$('#poolbody').classList.add('over')}
+  else caret.remove();
+});
+document.addEventListener('drop',e=>{
+  if(!dragId)return;
+  const zone=e.target.closest('.drop'),pool=e.target.closest('.pool'),id=dragId;
+  if(!zone&&!pool)return;
+  e.preventDefault();
+  if(zone){const i=dropIndex(zone,e.clientX,e.clientY);commit(()=>place(id,zone.dataset.zone,i))}
+  else if(tierOf(id))commit(()=>pull(id));
+  dragId=null;caret.remove();document.querySelectorAll('.over').forEach(n=>n.classList.remove('over'));
+});
+
+function start(hot){S=load(hot)||blank();render()}
+window.claude?.hot?.snapshot?.(()=>({S}));
+window.claude?.hot?.ready?window.claude.hot.ready(start):start(window.claude?.hot?.data??{});
+}
+</script>
+</body>
+</html>
