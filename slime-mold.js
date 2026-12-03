@@ -31,6 +31,12 @@
  *   - It never dies (params.immortal, default on): starvation stops at a floor, crumbs are taken
  *     up by a nearby body, severed pieces crawl back and fuse, and cut() severs instead of
  *     destroying. Set immortal: false for a mortal organism (starvation, withering fragments).
+ *   - Dangers: fire and salt zones burn protoplasm, spilled poison spreads, burns and repels,
+ *     and critters (a fast beetle, a slow slug) hunt the thickest slime and graze on it. An
+ *     immortal body is hurt down to its floor at most, then it can only be driven away.
+ *   - Rendering: a CPU renderer that works anywhere (Canvas2D, ImageData, Node) and a WebGL2
+ *     renderer (SlimeMold.createRenderer) that shades every screen pixel: smooth outlines, glossy
+ *     raised veins, a translucent net in the fans, poison stains and glowing fire, any zoom.
  *   - Speed never changes behaviour: fixed 1/30 s sub-steps at any timeScale (1x .. 25x and up),
  *     deterministic for a given seed and sequence of calls, bit-exact save/restore, and an
  *     optional Web Worker mode (SlimeMold.threaded) that runs the same simulation off the main
@@ -105,11 +111,20 @@
  *   addWallRect(x, y, w, h), addWallCircle(x, y, r), addWallLine(x0, y0, x1, y1, thickness)
  *   removeWallRect(...), removeWallCircle(...), clearWalls(), isWall(x, y)
  *                                 protoplasm under new walls is pushed into the surrounding body.
- *   addRepellent(x, y, {radius, strength=1}) -> id   permanent aversive zone (light, salt). The
- *                                 slime retracts from it, avoids entering, and slows its rhythm there.
- *   removeRepellent(id), getRepellents() [{id, x, y, radius, strength}]
+ *   addRepellent(x, y, {radius, strength=1, harm=0, kind}) -> id   permanent aversive zone
+ *                                 (light, salt, fire...). The slime retracts from it, avoids entering,
+ *                                 and slows its rhythm there; harm > 0 also burns protoplasm in it
+ *                                 (1 = fire, ~0.1 = salt). kind is a free label (e.g. for drawing).
+ *   removeRepellent(id), getRepellents() [{id, x, y, radius, strength, harm, kind}]
  *   poke(x, y, {radius, strength=1.5})         transient repellent (decays at params.pokeDecay /s)
  *   clearRepellents()
+ *  Dangers & clearing
+ *   addPoison(x, y, {amount=3, radius}) spill poison: it spreads, burns and repels, then breaks down
+ *   poisonAt(x, y), clearPoison()
+ *   addCritter(x, y, {kind: 'beetle' | 'slug', angle}) -> id   a critter that hunts the slime
+ *   removeCritter(id), clearCritters(), getCritters() [{id, kind, x, y, angle, resting, eaten}]
+ *   removeSlime(x, y, radius)    wipe protoplasm away for good (ignores immortality: it's your hand)
+ *   clearSlime(), clearFood(), clearScents()
  *  Simulation
  *   step(dt, budgetMs?)          advance dt seconds (x params.timeScale); returns sub-steps run.
  *                                 Pass budgetMs (e.g. 10) when running fast on the main thread.
@@ -128,8 +143,8 @@
  *                                 dormant 0..1, state: 'crescent' | 'lightning' | 'stationary' |
  *                                 'dormant'}] per body
  *   getStats()                   {time, mass, cells, area, bodies, eaten (food digested), foods,
- *                                 nutrients, grown, burned, stepMs (wall-clock cost per sub-step),
- *                                 threaded}
+ *                                 nutrients, grown, burned (starvation), hurt (dangers), critters,
+ *                                 stepMs (wall-clock cost per sub-step), threaded}
  *   totalMass()                  total protoplasm volume
  *   totalNutrients()             nutrients held by the protoplasm (same units as mass)
  *   rand()                       the simulation's seeded RNG in [0,1) (use it to stay deterministic)
@@ -156,6 +171,13 @@
  *                                 headless PNG...). Style options: see SlimeMold.RENDER_DEFAULTS.
  *   new SlimeMold.StreamParticles(slime, {count, speed, size, color}) -> .update(dt), .draw(ctx)
  *                                 tracer particles that ride the shuttle streaming.
+ *   SlimeMold.createRenderer(canvas) -> renderer | null   WebGL2 renderer on a canvas of its own
+ *     renderer.render(slime, {x, y, width, height, quality: 'high' | 'low', staticEvery, ...style})
+ *                                 draws the world rectangle (default: the whole world, so x/y/width/
+ *                                 height zoom and pan) into the whole canvas. 'low' drops lighting,
+ *                                 lacework, smoothing and fine noise; staticEvery = frames between
+ *                                 uploads of the slowly changing plate layer. Overlays (critters,
+ *                                 particles, UI) go on a second canvas on top.
  *  Persistence
  *   toJSON() / SlimeMold.fromJSON(obj)   full snapshot (JSON-safe; typed arrays as base64).
  *   requestState() -> Promise    the same snapshot, also for a threaded simulation.
@@ -233,6 +255,11 @@
  *      (foodYield per unit food), which are carried by the flow like the agent. Each cell pays
  *      upkeep x V from N; with N empty it burns protoplasm (starveRate, never below minMass per
  *      body when immortal); N above nutrientReserve x V turns into new protoplasm (growthRate).
+ *  10. Dangers: per cell, harm = harmZ (fire / salt zones) x harmRate + toxHarm x poison burns a
+ *      fraction of V and N per second (only above the body's floor when immortal). Poison lives on
+ *      the coarse grid (explicit diffusion, decay) and also lowers capacity (toxRepel), so the
+ *      slime drains away from it. Critters steer toward the thickest slime they sense, bite it,
+ *      rest when full, and stamp a transient repellent (fear) around themselves.
  *   Each connected body keeps a heading (polarity) updated from its own fan centroid,
  *   the attractant gradient and slow random turning; this breaks symmetry so a blob becomes a
  *   migrating fan + trailing network instead of an ever-growing ring. Its migration mode moves
@@ -338,8 +365,8 @@
 
     // veins (tubes)
     tubeGrowth: 0.5,          // 1/s, growth rate toward target tube size
-    tubeDecay: 0.06,          // 1/s, decay rate when unused
-    tubeBudget: 0.6,          // total tube structure ~ tubeBudget x occupied cells (Tero volume)
+    tubeDecay: 0.1,           // 1/s, decay rate when unused (idle threads fade, no cobweb)
+    tubeBudget: 0.4,          // total tube structure ~ tubeBudget x occupied cells (Tero volume)
     tubeFluxFloor: 0.05,      // minimum flux reference (tiny bodies don't grow veins from noise)
     tubeOscWeight: 0.3,       // share of oscillatory (shuttle) flux that maintains veins
     tubeRidgeGain: 3.0,       // sharpness of the flux-ridge criterion
@@ -348,7 +375,7 @@
     tubeCapacity: 1.2,        // capacity per unit tube structure
     tubeConductance: 3.0,     // conductance multiplier per unit tube structure
     tubeMatureTime: 5.0,      // s, fresh sheet needs this long before veins differentiate
-    tubeSizeExp: 0.7,         // tube size ~ flux^exp (< 1: many medium veins, not a few trunks)
+    tubeSizeExp: 0.85,        // tube size ~ flux^exp (< 1: more medium veins, > 1: a few trunks)
     fluxAvgTime: 2.4,         // s, averaging window of the flux statistics
 
     // frontier (growth) and retraction
@@ -400,6 +427,15 @@
     attractSweeps: 4,
     scentTime: 60,            // s, decay time of a scent lure (addScent)
 
+    // dangers. Harmful zones (fire, salt: addRepellent with a harm level) and spilled poison burn
+    // protoplasm; critters (addCritter) hunt and graze on it. An immortal body is hurt down to
+    // minMass at most - after that dangers can only drive it away.
+    harmRate: 0.6,            // 1/s, fraction of protoplasm burned per second at harm 1 (fire)
+    toxDiffusion: 0.6,        // coarse cells^2/s, how fast spilled poison spreads
+    toxDecay: 0.03,           // 1/s, poison breakdown (half-life ~25 s)
+    toxHarm: 0.06,            // 1/s, burn rate per unit of poison concentration
+    toxRepel: 1.5,            // capacity * exp(-k * poison): the slime pulls back from poison
+
     // misc
     pokeDecay: 0.5,           // 1/s, decay of transient repellent from poke()
   };
@@ -428,6 +464,7 @@
     crustColor: [176, 102, 34],    // a dormant sclerotium: orange-brown crust
     sugarColor: [250, 247, 236],   // sugar drops
     digestColor: [168, 122, 64],   // food darkens while it is being digested
+    poisonColor: [124, 186, 52],   // spilled poison stains the agar
     bodyAlpha: 1.0,
   };
 
@@ -510,6 +547,12 @@
   const FW_DY = [0, 1, 1, 1];
   const FW_W = [1, 1, 0.5, 0.5];
   const FOOD_RATE = [1, 3]; // digestion speed by food kind: oat flake, sugar
+  // critters, sizes in CELLS: speed /s, sense range, bite radius, protoplasm eaten /s, meal size
+  // before resting, rest time (s), fear (transient repellent strength) and its radius
+  const CRITTER_KINDS = {
+    beetle: { speed: 6.5, sense: 22, bite: 2, eat: 12, appetite: 60, rest: 18, fear: 0.5, fearR: 4 },
+    slug: { speed: 3, sense: 30, bite: 3.2, eat: 16, appetite: 110, rest: 26, fear: 0.6, fearR: 6 },
+  };
 
   // ------------------------------------------------------------------------------------------
   // Procedural textures for rendering (tileable, generated once)
@@ -760,6 +803,8 @@
       this.food = F32();
       this.foodKind = new Uint8Array(N); // 0 = oat flake, 1 = sugar (digests fast)
       this.Rp = F32(); this.Rt = F32(); this.R = F32(); // permanent, transient, total repellent
+      this.harmZ = F32();             // permanent harm of fire / salt zones (x params.harmRate)
+      this._harmVer = 0;
       // scratch
       this.tmpA = F32(); this.tmpB = F32(); this.tmpC = F32(); this.tmpD = F32(); this.tmpE = F32(); this.row = F32();
       this.stamp = new Int32Array(N); this.src = new Int32Array(N); this.touchedList = new Int32Array(N);
@@ -785,6 +830,8 @@
       const cw = (this.cw = Math.ceil(W / cf)), ch = (this.ch = Math.ceil(H / cf));
       this.Ac = new Float32Array(cw * ch); this.Asrc = new Float32Array(cw * ch); this.Ablock = new Uint8Array(cw * ch);
       this.Ascent = new Float32Array(cw * ch); // attractant sources of scent lures
+      this.Tx = new Float32Array(cw * ch); this.Tx2 = new Float32Array(cw * ch); // spilled poison
+      this.txMemo = new Float32Array(N); this.txMemoV = new Int32Array(N); this._toxVer = 1; this._toxOn = false;
       this.coarseIdx = new Int32Array(N);
       for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) this.coarseIdx[y * W + x] = ((y / cf) | 0) * cw + ((x / cf) | 0);
       // bilinear sampling of the coarse field at each fine cell, and a memo of the sensed value
@@ -802,15 +849,16 @@
       // update intervals in sub-steps, derived from simulated time so they don't depend on dt
       const iv = (sec) => Math.max(1, Math.round(sec / o.dt));
       this._iv = { fan: iv(1 / 15), expand: iv(1 / 15), polarity: iv(0.1), adapt: iv(0.1), env: iv(1 / 15), food: iv(1 / 6),
-        transient: iv(2 / 15), slimeDecay: iv(4 / 15), attr: iv(1 / 15), touch: iv(0.5), loop: iv(1 / 3) };
+        transient: iv(2 / 15), slimeDecay: iv(4 / 15), attr: iv(1 / 15), tox: iv(1 / 15), critter: iv(1 / 15), touch: iv(0.5), loop: iv(1 / 3) };
       this.bodies = [];
-      this.stats = { cgIters: 0, cgRes: 0, lost: 0, eaten: 0, born: 0, died: 0, grown: 0, burned: 0, upkeep: 0 };
+      this.stats = { cgIters: 0, cgRes: 0, lost: 0, eaten: 0, born: 0, died: 0, grown: 0, burned: 0, upkeep: 0, hurt: 0, removed: 0 };
       this._bfsTag = 0; this._fbRef = 0; this._fbRefInv = 0;
       this._foodTotal = 0; this._attrDirty = 0; this._attrNonZero = false; this._wallsDirty = true;
       this._hasTransient = false;
       this._foods = new Map(); this._nextFoodId = 1;
       this._scents = new Map(); this._nextScentId = 1;
       this._repels = new Map(); this._nextRepId = 1;
+      this._critters = new Map(); this._nextCritterId = 1;
       this._events = Object.create(null); this._queue = [];
       this._lastBodyCount = 0; this._wasAlive = false; this._bodyCause = null;
       this._perf = { stepMs: 0 }; // wall-clock cost per sub-step (not part of the simulation state)
@@ -879,7 +927,7 @@
       for (const i of cells) mark[i] = 1;
       for (const i of cells) {
         if (!occ[i]) continue;
-        if (destroy) { removed += this.V[i]; this._clearNode(i); changed = true; continue; }
+        if (destroy) { removed += this.V[i]; this.stats.removed += this.V[i]; this._clearNode(i); changed = true; continue; }
         const t = this._nearestOccupied(i, 6, mark); // push the protoplasm aside, out of the cut
         if (t < 0) continue;                          // nowhere to push it: the blade slides past
         this.V[t] += this.V[i]; this.nut[t] += this.nut[i]; this.X[t] += this.X[i];
@@ -960,16 +1008,18 @@
       opts = opts || {};
       const radius = opts.radius != null ? opts.radius : 30 * this.cellSize;
       const rc = Math.max(0.5, radius / this.cellSize);
-      const st = opts.strength != null ? opts.strength : 1;
+      const st = opts.strength != null ? opts.strength : 1, hm = opts.harm > 0 ? opts.harm : 0;
       const gx = x / this.cellSize - 0.5, gy = y / this.cellSize - 0.5, W = this.W;
-      const cells = this._diskCells(x, y, rc, false), vals = new Float32Array(cells.length);
+      const cells = this._diskCells(x, y, rc, false), vals = new Float32Array(cells.length), hvals = hm ? new Float32Array(cells.length) : null;
       for (let k = 0; k < cells.length; k++) {
-        const i = cells[k], d2 = ((i % W) - gx) ** 2 + (((i / W) | 0) - gy) ** 2;
-        const v = Math.fround(st * (1 - 0.5 * d2 / (rc * rc)));
+        const i = cells[k], d2 = ((i % W) - gx) ** 2 + (((i / W) | 0) - gy) ** 2, fall = 1 - 0.5 * d2 / (rc * rc);
+        const v = Math.fround(st * fall);
         vals[k] = v; this.Rp[i] += v; this.R[i] = this.Rp[i] + this.Rt[i];
+        if (hvals) { const h = Math.fround(hm * fall); hvals[k] = h; this.harmZ[i] += h; }
       }
       const id = this._nextRepId++;
-      this._repels.set(id, { id, x, y, radius, strength: st, cells: Int32Array.from(cells), vals });
+      this._repels.set(id, { id, x, y, radius, strength: st, harm: hm, kind: opts.kind || null, cells: Int32Array.from(cells), vals, hvals });
+      if (hvals) this._harmVer++;
       return id;
     }
 
@@ -981,12 +1031,14 @@
         const i = r.cells[k];
         let v = this.Rp[i] - r.vals[k]; if (v < 1e-5) v = 0;
         this.Rp[i] = v; this.R[i] = v + this.Rt[i];
+        if (r.hvals) { let h = this.harmZ[i] - r.hvals[k]; if (h < 1e-5) h = 0; this.harmZ[i] = h; }
       }
+      if (r.hvals) this._harmVer++;
       this._repels.delete(id);
       return true;
     }
 
-    getRepellents() { return Array.from(this._repels.values(), (r) => ({ id: r.id, x: r.x, y: r.y, radius: r.radius, strength: r.strength })); }
+    getRepellents() { return Array.from(this._repels.values(), (r) => ({ id: r.id, x: r.x, y: r.y, radius: r.radius, strength: r.strength, harm: r.harm || 0, kind: r.kind || null })); }
 
     /** A scent lure: attracts like food but feeds nothing, and fades (params.scentTime). Returns its id. */
     addScent(x, y, opts) {
@@ -1053,7 +1105,58 @@
       this._hasTransient = true;
     }
 
-    clearRepellents() { this.Rp.fill(0); this.Rt.fill(0); this.R.fill(0); this._hasTransient = false; this._repels.clear(); }
+    clearRepellents() { this.Rp.fill(0); this.Rt.fill(0); this.R.fill(0); this.harmZ.fill(0); this._harmVer++; this._hasTransient = false; this._repels.clear(); }
+
+    // ==========================================================================================
+    // Public API — dangers & clearing
+    // ==========================================================================================
+
+    /** Spill poison: it spreads, breaks down (params.toxDecay), burns protoplasm and repels it. */
+    addPoison(x, y, opts) {
+      opts = opts || {};
+      const amount = opts.amount != null ? opts.amount : 3, radius = opts.radius != null ? opts.radius : 6 * this.cellSize;
+      const cw = this.cw, ch = this.ch, k = this.cellSize * this.cf, T = this.Tx, blk = this.Ablock;
+      const cx = x / k - 0.5, cy = y / k - 0.5, r = Math.max(1, radius / k), r2 = r * r;
+      for (let yy = Math.max(0, Math.floor(cy - r)); yy <= Math.min(ch - 1, Math.ceil(cy + r)); yy++) {
+        for (let xx = Math.max(0, Math.floor(cx - r)); xx <= Math.min(cw - 1, Math.ceil(cx + r)); xx++) {
+          const d2 = (xx - cx) * (xx - cx) + (yy - cy) * (yy - cy), c = yy * cw + xx;
+          if (d2 <= r2 && !blk[c]) T[c] += amount * (1 - 0.6 * d2 / r2);
+        }
+      }
+      this._toxOn = true; this._toxVer++;
+    }
+
+    clearPoison() { this.Tx.fill(0); this._toxOn = false; this._toxVer++; }
+
+    /** Poison concentration at a world point (0 = none, ~1 = dangerous). */
+    poisonAt(x, y) { const i = this._cellAt(x, y); return i >= 0 ? this._tox(i) : 0; }
+
+    /** A critter that hunts and grazes on the slime: kind 'beetle' (fast, small bites) or 'slug'. Returns its id. */
+    addCritter(x, y, opts) {
+      opts = opts || {};
+      const kind = CRITTER_KINDS[opts.kind] ? opts.kind : 'beetle', id = this._nextCritterId++;
+      this._critters.set(id, { id, kind, x, y, dir: opts.angle != null ? opts.angle : this.rand() * Math.PI * 2, rest: 0, belly: 0, eaten: 0 });
+      return id;
+    }
+
+    removeCritter(id) { return this._critters.delete(id); }
+    clearCritters() { this._critters.clear(); }
+    getCritters() { return Array.from(this._critters.values(), (c) => ({ id: c.id, kind: c.kind, x: c.x, y: c.y, angle: c.dir, resting: c.rest > 0, eaten: c.eaten })); }
+
+    /** Remove protoplasm in a disk for good (ignores immortality - it's your hand). Returns mass removed. */
+    removeSlime(x, y, radius) { return this.cut(x, y, radius, { destroy: true }); }
+
+    /** Remove every bit of protoplasm. Returns mass removed. */
+    clearSlime() {
+      let removed = 0;
+      for (let k = this.nActive - 1; k >= 0; k--) { const i = this.active[k]; if (this.occ[i]) { removed += this.V[i]; this._clearNode(i); } }
+      this.stats.removed += removed;
+      this._rebuildActive(); this.bodies = []; this._bodyCause = 'cut';
+      return removed;
+    }
+
+    clearFood() { for (const id of Array.from(this._foods.keys())) this.removeFood(id); }
+    clearScents() { if (!this._scents.size) return; this._scents.clear(); this._paintScents(); this._attrDirty = 30; }
 
     // ==========================================================================================
     // Public API — stepping & events
@@ -1112,7 +1215,8 @@
       return {
         time: this.time, mass: this.totalMass(), cells: this.nActive, area: this.nActive * this.cellSize * this.cellSize,
         bodies: this.bodies.length, eaten: this.stats.eaten, foods: this._foods.size,
-        nutrients: this.totalNutrients(), grown: this.stats.grown, burned: this.stats.burned,
+        nutrients: this.totalNutrients(), grown: this.stats.grown, burned: this.stats.burned, hurt: this.stats.hurt,
+        critters: this._critters.size,
         stepMs: this._perf.stepMs, threaded: this.threaded,
       };
     }
@@ -1254,9 +1358,10 @@
         nextFoodId: this._nextFoodId, hasTransient: this._hasTransient, attrDirty: this._attrDirty, attrNonZero: this._attrNonZero,
         bfsTag: this._bfsTag, apStep: this._apStep, bodies: this.bodies.map((b) => Object.assign({}, b)), lastBodyCount: this._lastBodyCount, wasAlive: this._wasAlive,
         foods: Array.from(this._foods.values(), (f) => ({ id: f.id, x: f.x, y: f.y, radius: f.radius, kind: f.kind, cells: encodeArray(f.cells), n: f.cells.length, initial: f.initial, remaining: f.remaining, reached: f.reached })),
-        nextScentId: this._nextScentId, nextRepId: this._nextRepId,
+        nextScentId: this._nextScentId, nextRepId: this._nextRepId, nextCritterId: this._nextCritterId, toxOn: this._toxOn,
+        critters: Array.from(this._critters.values(), (c) => Object.assign({}, c)),
         scents: Array.from(this._scents.values(), (sc) => Object.assign({}, sc)),
-        repels: Array.from(this._repels.values(), (r) => ({ id: r.id, x: r.x, y: r.y, radius: r.radius, strength: r.strength, n: r.cells.length, cells: encodeArray(r.cells), vals: encodeArray(r.vals) })),
+        repels: Array.from(this._repels.values(), (r) => ({ id: r.id, x: r.x, y: r.y, radius: r.radius, strength: r.strength, harm: r.harm || 0, kind: r.kind || null, n: r.cells.length, cells: encodeArray(r.cells), vals: encodeArray(r.vals), hvals: r.hvals ? encodeArray(r.hvals) : null })),
         arrays,
       };
     }
@@ -1291,8 +1396,11 @@
       for (const sc of obj.scents || []) sim._scents.set(sc.id, Object.assign({}, sc));
       for (const r of obj.repels || []) {
         const cells = new Int32Array(r.n), vals = new Float32Array(r.n); decodeInto(cells, r.cells); decodeInto(vals, r.vals);
-        sim._repels.set(r.id, { id: r.id, x: r.x, y: r.y, radius: r.radius, strength: r.strength, cells, vals });
+        let hvals = null; if (r.hvals) { hvals = new Float32Array(r.n); decodeInto(hvals, r.hvals); }
+        sim._repels.set(r.id, { id: r.id, x: r.x, y: r.y, radius: r.radius, strength: r.strength, harm: r.harm || 0, kind: r.kind || null, cells, vals, hvals });
       }
+      sim._nextCritterId = obj.nextCritterId || 1; sim._toxOn = !!obj.toxOn; sim._toxVer++;
+      for (const c of obj.critters || []) sim._critters.set(c.id, Object.assign({}, c));
       sim._wallsDirty = true;
       sim._rebuildActive();
       sim._lastBodyCount = obj.lastBodyCount != null ? obj.lastBodyCount : sim.bodies.length;
@@ -1441,6 +1549,8 @@
       const dt = this.p.dt, sc = this.stepCount, iv = this._iv;
       if (this._hasTransient && sc % iv.transient === 0) this._decayTransient(iv.transient * dt);
       if (this._scents.size && sc % iv.attr === 0) this._decayScents(iv.attr * dt);
+      if (this._toxOn && sc % iv.tox === 0) this._updateToxin(iv.tox * dt);
+      if (this._critters.size && sc % iv.critter === 1) this._updateCritters(iv.critter * dt);
       this._updateAttractant();
       if (this.nActive) {
         this._updateOscillators(dt);
@@ -1538,6 +1648,41 @@
       this._attrVer++; // the coarse field changed: memoised sensed values are stale
     }
 
+    // Poison on the coarse grid: explicit diffusion (blocked by walls) and first-order breakdown.
+    _updateToxin(dt) {
+      const cw = this.cw, ch = this.ch, T = this.Tx, T2 = this.Tx2, blk = this.Ablock;
+      const a = Math.min(0.24, this.p.toxDiffusion * dt), dec = Math.exp(-this.p.toxDecay * dt);
+      let any = false;
+      for (let y = 0; y < ch; y++) {
+        for (let x = 0; x < cw; x++) {
+          const c = y * cw + x;
+          if (blk[c]) { T2[c] = 0; continue; }
+          const t = T[c];
+          let lap = 0;
+          if (x > 0 && !blk[c - 1]) lap += T[c - 1] - t;
+          if (x < cw - 1 && !blk[c + 1]) lap += T[c + 1] - t;
+          if (y > 0 && !blk[c - cw]) lap += T[c - cw] - t;
+          if (y < ch - 1 && !blk[c + cw]) lap += T[c + cw] - t;
+          let v = (t + a * lap) * dec;
+          if (v < 2e-4) v = 0; else any = true;
+          T2[c] = v;
+        }
+      }
+      this.Tx = T2; this.Tx2 = T;
+      this._toxOn = any; this._toxVer++;
+    }
+
+    // poison concentration at cell i (bilinear from the coarse grid, memoised per update)
+    _tox(i) {
+      if (!this._toxOn) return 0;
+      const ver = this._toxVer;
+      if (this.txMemoV[i] === ver) return this.txMemo[i];
+      const T = this.Tx, c = this.aBase[i], tx = this.aTx[i], ty = this.aTy[i], cw = this.cw;
+      const v = T[c] * (1 - tx) * (1 - ty) + T[c + 1] * tx * (1 - ty) + T[c + cw] * (1 - tx) * ty + T[c + cw + 1] * tx * ty;
+      this.txMemo[i] = v; this.txMemoV[i] = ver;
+      return v;
+    }
+
     // Sensed attractant at cell i: ln(1 + A / threshold) of the coarse field, bilinearly
     // interpolated. Computed on demand (it is only ever read in and right around the organism)
     // and memoised until the next attractant sweep.
@@ -1594,7 +1739,8 @@
     // environmental quality (log-scale multiplier on capacity)
     _quality(i) {
       const p = this.p;
-      const q = p.attractStrength * this._attr(i) - p.repelStrength * this.R[i] + p.substrateNoise * this.noise[i];
+      let q = p.attractStrength * this._attr(i) - p.repelStrength * this.R[i] + p.substrateNoise * this.noise[i];
+      if (this._toxOn) { const t = this._tox(i); if (t > 0) q -= p.toxRepel * (t < 2 ? t : 2); }
       return q < -6 ? -6 : q > 6 ? 6 : q;
     }
 
@@ -2076,6 +2222,7 @@
       const p = this.p, act = this.active, n = this.nActive, V = this.V, food = this.food, Nn = this.nut, X = this.X;
       const dorm = this.dorm, burn = this.burn, kind = this.foodKind, st = this.stats;
       const res = p.nutrientReserve, gr = p.growthRate * dt, up = p.upkeep * dt, sr = p.starveRate * dt;
+      const harmZ = this.harmZ, hr = p.harmRate * dt, toxOn = this._toxOn, th = p.toxHarm * dt;
       const half = p.foodHalf, eat = p.eatRate * dt, fy = p.foodYield, ag = p.agentRate * dt;
       for (let k = 0; k < n; k++) {
         const i = act[k];
@@ -2089,6 +2236,16 @@
           food[i] = f - e; this.Asrc[this.coarseIdx[i]] -= e; this._foodTotal -= e;
           nn += fy * e; st.eaten += e;
         }
+        // dangers burn protoplasm (an immortal body only down to its floor; a sclerotium resists)
+        if (burn[i]) {
+          let h = harmZ[i] * hr;
+          if (toxOn) { const t = this._tox(i); if (t > 0) h += th * (t < 1.5 ? t : 1.5); }
+          if (h > 0) {
+            h *= 1 - 0.8 * dorm[i]; if (h > 0.5) h = 0.5;
+            const dv = v * h, dn = nn * h;
+            v -= dv; nn -= dn; st.hurt += dv + dn;
+          }
+        }
         const a = 1 - dorm[i]; // a dormant sclerotium needs (almost) nothing
         if (a > 0) {
           const need = up * v * a;
@@ -2101,6 +2258,73 @@
           if (sur > 0) { const g = sur * gr * a; nn -= g; v += g; st.grown += g; }
         }
         V[i] = v; Nn[i] = nn;
+      }
+    }
+
+    // -------------------------------------------------------- critters
+    // Each critter senses slime around it (12 directions x 3 ranges), heads for the thickest it can
+    // find (or wanders), bites protoplasm under it, rests when full, and scares the slime: it
+    // leaves a fading transient repellent around itself, so the plasmodium flinches away.
+    _updateCritters(dt) {
+      const cs = this.cellSize, V = this.V, occ = this.occ, burn = this.burn, wall = this.wall, Nn = this.nut, W = this.W, H = this.H;
+      const Rt = this.Rt, Rp = this.Rp, R = this.R, st = this.stats;
+      for (const c of this._critters.values()) {
+        const K = CRITTER_KINDS[c.kind] || CRITTER_KINDS.beetle;
+        if (c.rest > 0) c.rest -= dt;
+        // steer
+        let bestA = 0, bestS = 0;
+        if (c.rest <= 0) {
+          for (let k = 0; k < 12; k++) {
+            const a = c.dir + (k / 12) * Math.PI * 2, ca = Math.cos(a), sa = Math.sin(a);
+            for (let r = 1; r <= 3; r++) {
+              const d = (K.sense * r) / 3, i = this._cellAt(c.x + ca * d * cs, c.y + sa * d * cs);
+              if (i < 0 || !occ[i]) continue;
+              const sc = V[i] / (1 + 0.04 * d) * (k === 0 ? 1.15 : 1); // a slight preference for straight on
+              if (sc > bestS) { bestS = sc; bestA = a; }
+            }
+          }
+        }
+        let turn = (this.rand() - 0.5) * 2.4 * Math.sqrt(dt);
+        if (bestS > 0.05) { let dd = bestA - c.dir; dd = Math.atan2(Math.sin(dd), Math.cos(dd)); turn = Math.max(-3 * dt, Math.min(3 * dt, dd)); }
+        c.dir += turn;
+        // move (slower while eating), turning away from walls and the plate edge
+        const here = this._cellAt(c.x, c.y), onSlime = here >= 0 && occ[here] && c.rest <= 0;
+        const step = K.speed * cs * dt * (onSlime ? 0.5 : 1);
+        let moved = false;
+        for (let tries = 0; tries < 5 && !moved; tries++) {
+          const nx = c.x + Math.cos(c.dir) * step, ny = c.y + Math.sin(c.dir) * step, j = this._cellAt(nx, ny);
+          if (j >= 0 && !wall[j] && nx > cs && ny > cs && nx < (W - 1) * cs && ny < (H - 1) * cs) { c.x = nx; c.y = ny; moved = true; }
+          else c.dir += (this.rand() < 0.5 ? -1 : 1) * (0.8 + this.rand() * 1.6);
+        }
+        // bite: protoplasm under the mouth (never below an immortal body's floor)
+        const gx = c.x / cs - 0.5, gy = c.y / cs - 0.5, br = K.bite, br2 = br * br;
+        if (c.rest <= 0) {
+          let want = K.eat * dt, tot = 0;
+          const x0 = Math.max(1, Math.floor(gx - br)), x1 = Math.min(W - 2, Math.ceil(gx + br)), y0 = Math.max(1, Math.floor(gy - br)), y1 = Math.min(H - 2, Math.ceil(gy + br));
+          for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) { const i = y * W + x; if (occ[i] && burn[i] && (x - gx) ** 2 + (y - gy) ** 2 <= br2) tot += V[i]; }
+          if (tot > 1e-6) {
+            const f = Math.min(0.5, want / tot);
+            let ate = 0;
+            for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) {
+              const i = y * W + x;
+              if (!occ[i] || !burn[i] || (x - gx) ** 2 + (y - gy) ** 2 > br2) continue;
+              const dv = V[i] * f, dn = Nn[i] * f;
+              V[i] -= dv; Nn[i] -= dn; ate += dv; st.hurt += dv + dn;
+            }
+            c.eaten += ate; c.belly += ate;
+            if (c.belly >= K.appetite) { c.belly = 0; c.rest = K.rest; c.dir += Math.PI; }
+          }
+        }
+        // fear: the slime flinches from the critter (transient repellent, fades at params.pokeDecay)
+        const fr = K.fearR, fr2 = fr * fr;
+        const x0 = Math.max(0, Math.floor(gx - fr)), x1 = Math.min(W - 1, Math.ceil(gx + fr)), y0 = Math.max(0, Math.floor(gy - fr)), y1 = Math.min(H - 1, Math.ceil(gy + fr));
+        for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) {
+          const d2 = (x - gx) ** 2 + (y - gy) ** 2;
+          if (d2 > fr2) continue;
+          const i = y * W + x, v = K.fear * (1 - d2 / fr2);
+          if (Rt[i] < v) { Rt[i] = v; R[i] = Rp[i] + v; }
+        }
+        this._hasTransient = true;
       }
     }
 
@@ -2196,7 +2420,7 @@
         // a cell whose removal would split the body is kept: veins retract from their tips.
         // Strands that are part of a loop may break (small loops: bounded BFS; big loops: Tarjan).
         // A thin, tube-less bridge that has starved for bridgeHold seconds snaps: the body splits.
-        const starved = (thinT[i] > p.bridgeHold && this.C[i] < 0.2) || this.R[i] > p.lightFragment;
+        const starved = (thinT[i] > p.bridgeHold && this.C[i] < 0.2) || this.Rp[i] > p.lightFragment; // strong light / fire tears it
         if (!starved && wsum >= 1.0 && this._isBridge(i)) {
           if (loopChecks <= 0 || !this._removalKeepsConnected(i, p.loopCheckBudget)) {
             if (bigN < 64) bigLoop[bigN++] = i;
@@ -2418,6 +2642,52 @@
 
     // Relative deviation of thickness from its half-period average: + while swelling, - while
     // contracting. Shading by it makes the travelling contraction waves readable at any zoom.
+    // Grid-resolution inputs of the GPU renderer, packed RGBA per cell:
+    //   A = thickness, vein structure, swelling (pulse), lace openness  (only around the organism)
+    //   B = food, food kind, slime trail, wall                          (whole plate)
+    //   C = satiety x occ, dormancy x occ, occ, harm                    (around the organism / zones)
+    // Satiety and dormancy are pre-multiplied by occupancy so the shader can divide the filtered
+    // values (normalised convolution) and keep the body's own values right up to its edge.
+    _glPrep(P, full) {
+      const W = this.W, H = this.H, N = this.N;
+      if (!P.A || P.A.length !== N * 4) { P.A = new Float32Array(N * 4); P.B = new Float32Array(N * 4); P.C = new Float32Array(N * 4); P.bb = null; full = true; }
+      const A = P.A, B = P.B, Cc = P.C;
+      const V = this.V, Vs = this.Vs, C = this.C, occ = this.occ, Df = this.Df, age = this.age, nut = this.nut, dorm = this.dorm, harm = this.harmZ;
+      const fanD = this.p.fanDepth, half = 0.5 * this.p.period, ires = 1 / this.p.nutrientReserve;
+      // A and C: clear what was written last frame, then write the region around the organism
+      const prev = P.bb, bb = this._bbox(2);
+      if (prev) for (let y = prev.y0; y <= prev.y1; y++) { const a = (y * W + prev.x0) * 4, b = (y * W + prev.x1 + 1) * 4; A.fill(0, a, b); Cc.fill(0, a, b); }
+      if (bb) {
+        for (let y = bb.y0; y <= bb.y1; y++) {
+          for (let x = bb.x0, i = y * W + bb.x0; x <= bb.x1; x++, i++) {
+            if (!occ[i]) continue;
+            const v = V[i], k = i * 4;
+            let pz = 0;
+            if (age[i] >= half) { pz = ((v - Vs[i]) / (Vs[i] + 0.1)) * 1.6; pz = pz > 1 ? 1 : pz < -1 ? -1 : pz; }
+            const sheet = 1 - Math.min(1, C[i] / 0.6), dd = Df[i], depth = dd >= fanD ? 1 : dd / fanD;
+            const thin = v < 0.5 ? 1 : v > 1.6 ? 0 : (1.6 - v) / 1.1;
+            A[k] = v; A[k + 1] = C[i]; A[k + 2] = pz; A[k + 3] = sheet * Math.sqrt(depth) * thin;
+            let q = nut[i] * ires / (v > 0.05 ? v : 0.05); if (q > 1.5) q = 1.5;
+            Cc[k] = q; Cc[k + 1] = dorm[i]; Cc[k + 2] = 1;
+          }
+        }
+      }
+      P.bb = bb;
+      // harm zones live outside the organism too
+      if (full || P.harmVer !== this._harmVer) {
+        for (let i = 0; i < N; i++) Cc[i * 4 + 3] = harm[i];
+        P.harmVer = this._harmVer;
+      } else if (bb) {
+        for (let y = bb.y0; y <= bb.y1; y++) for (let i = y * W + bb.x0, e = y * W + bb.x1; i <= e; i++) Cc[i * 4 + 3] = harm[i];
+        if (prev) for (let y = prev.y0; y <= prev.y1; y++) for (let i = y * W + prev.x0, e = y * W + prev.x1; i <= e; i++) Cc[i * 4 + 3] = harm[i];
+      }
+      if (full) {
+        const food = this.food, kind = this.foodKind, S = this.S, wall = this.wall;
+        for (let i = 0, k = 0; i < N; i++, k += 4) { B[k] = food[i]; B[k + 1] = kind[i]; B[k + 2] = S[i]; B[k + 3] = wall[i]; }
+      }
+      return P;
+    }
+
     _pulseField(strength) {
       if (!strength) return null;
       if (!this._pbuf) { this._pbuf = new Float32Array(this.N); this._pbuf2 = new Float32Array(this.N); }
@@ -2445,7 +2715,7 @@
   SlimeMold._STATE_ARRAYS = ['occ', 'V', 'Vs', 'C', 'age', 'zx', 'zy', 'P', 'Ps', 'jx', 'jy', 'jxA', 'jyA', 'txx', 'tyy', 'txy',
     'prog', 'Df', 'Fb', 'polX', 'polY', 'align', 'rear', 'comp', 'wall', 'S', 'food', 'Rp', 'Rt', 'R', 'Ac', 'Asrc',
     'envF', 'staleS', 'staleT', 'lastTouch', 'nextLoopCheck', 'wd', 'wc', 'ws', 'omega', 'thinT', 'X', 'Pprev', 'mode', 'pace', 'runF', 'isAP',
-    'nut', 'dorm', 'starveT', 'burn', 'foodKind', 'Ascent'];
+    'nut', 'dorm', 'starveT', 'burn', 'foodKind', 'Ascent', 'harmZ', 'Tx'];
   SlimeMold.DEFAULTS = DEFAULTS;
   SlimeMold.RENDER_DEFAULTS = RENDER_DEFAULTS;
 
@@ -2461,10 +2731,11 @@
   const SNAP_U8 = ['occ', 'Df', 'foodKind'];
   const FORWARDED = ['spawn', 'addMass', 'cut', 'cutLine', 'addFood', 'removeFood', 'addWallRect', 'removeWallRect',
     'addWallCircle', 'removeWallCircle', 'addWallLine', 'clearWalls', 'addRepellent', 'removeRepellent', 'poke', 'clearRepellents',
-    'addScent', 'removeScent', 'feedAt'];
+    'addScent', 'removeScent', 'feedAt', 'addPoison', 'clearPoison', 'addCritter', 'removeCritter', 'clearCritters',
+    'clearSlime', 'removeSlime', 'clearFood', 'clearScents'];
   const WALL_CALLS = { addWallRect: 1, removeWallRect: 1, addWallCircle: 1, removeWallCircle: 1, addWallLine: 1, clearWalls: 1 };
-  const REPEL_CALLS = { addRepellent: 1, removeRepellent: 1, poke: 1, clearRepellents: 1 };
-  const ID_COUNTERS = { addFood: '_nextFoodId', addRepellent: '_nextRepId', addScent: '_nextScentId' }; // ids the mirror hands out
+  const REPEL_CALLS = { addRepellent: 1, removeRepellent: 1, poke: 1, clearRepellents: 1, addCritter: 1 };
+  const ID_COUNTERS = { addFood: '_nextFoodId', addRepellent: '_nextRepId', addScent: '_nextScentId', addCritter: '_nextCritterId' }; // ids the mirror hands out
   const EVENT_NAMES = ['foodReached', 'foodEaten', 'bodies', 'extinct', 'dormant', 'awake', 'scentFaded'];
   const EMPTY_I32 = new Int32Array(0), EMPTY_F32 = new Float32Array(0);
 
@@ -2478,7 +2749,7 @@
   // Runs inside the worker: hosts one simulation and serves the mirror protocol.
   function workerHost(scope) {
     let sim = null, debt = 0, want = false, dirty = true, scheduled = false, steps = 0, stepMs = 0;
-    let wallVer = 0, sentWall = -1, repVer = 0, sentRep = -1, rTransient = false;
+    let wallVer = 0, sentWall = -1, repVer = 0, sentRep = -1, rTransient = false, toxSent = false;
     const events = [], pool = [];
     let kick;
     if (typeof MessageChannel !== 'undefined') {
@@ -2546,15 +2817,20 @@
       const transfer = snapBuffers(s);
       let wall = null, R = null;
       if (wallVer !== sentWall) { wall = sim.wall.slice(); transfer.push(wall.buffer); sentWall = wallVer; }
+      let harm = null;
+      if (repVer !== sentRep) { harm = sim.harmZ.slice(); transfer.push(harm.buffer); }
       if (repVer !== sentRep || sim._hasTransient || rTransient) { R = sim.R.slice(); transfer.push(R.buffer); sentRep = repVer; rTransient = sim._hasTransient; }
       const foods = [];
       for (const f of sim._foods.values()) foods.push({ id: f.id, x: f.x, y: f.y, radius: f.radius, kind: f.kind, initial: f.initial, remaining: f.remaining, reached: f.reached });
       const scents = Array.from(sim._scents.values(), (sc) => Object.assign({}, sc));
-      const repels = Array.from(sim._repels.values(), (r) => ({ id: r.id, x: r.x, y: r.y, radius: r.radius, strength: r.strength }));
+      const repels = Array.from(sim._repels.values(), (r) => ({ id: r.id, x: r.x, y: r.y, radius: r.radius, strength: r.strength, harm: r.harm || 0, kind: r.kind || null }));
+      const critters = Array.from(sim._critters.values(), (c) => Object.assign({}, c));
+      let tox = null;
+      if (sim._toxOn || toxSent) { tox = sim.Tx.slice(); transfer.push(tox.buffer); toxSent = sim._toxOn; }
       scope.postMessage({
         t: 'snap', s, nActive: n, bb: sim._bb, time: sim.time, stepCount: sim.stepCount, steps, stepMs,
-        bodies: sim.bodies, stats: sim.stats, foods, scents, repels, lastBodyCount: sim._lastBodyCount, wasAlive: sim._wasAlive,
-        wall, R, events: events.splice(0, events.length),
+        bodies: sim.bodies, stats: sim.stats, foods, scents, repels, critters, tox, toxOn: sim._toxOn, lastBodyCount: sim._lastBodyCount, wasAlive: sim._wasAlive,
+        wall, R, harm, events: events.splice(0, events.length),
       }, transfer);
       steps = 0; want = false; dirty = false;
     }
@@ -2601,6 +2877,8 @@
           m.events = old.events.concat(m.events); m.steps += old.steps;
           if (!m.wall) m.wall = old.wall;
           if (!m.R) m.R = old.R;
+          if (!m.tox) m.tox = old.tox;
+          if (!m.harm) m.harm = old.harm;
           if (!this._ret) this._ret = old.s;
         }
         this._snap = m;
@@ -2622,12 +2900,16 @@
       this.nActive = m.nActive; this._bb = m.bb;
       if (m.wall) this.wall.set(m.wall);
       if (m.R) this.R.set(m.R);
+      if (m.harm) { this.harmZ.set(m.harm); this._harmVer++; }
       this.time = m.time; this.stepCount = m.stepCount; this.bodies = m.bodies;
       Object.assign(this.stats, m.stats);
       this._perf.stepMs = m.stepMs;
       this._foods = new Map(m.foods.map((f) => [f.id, Object.assign(f, { cells: EMPTY_I32 })]));
       this._scents = new Map(m.scents.map((sc) => [sc.id, sc]));
       this._repels = new Map(m.repels.map((r) => [r.id, Object.assign(r, { cells: EMPTY_I32, vals: EMPTY_F32 })]));
+      this._critters = new Map(m.critters.map((c) => [c.id, c]));
+      if (m.tox) { this.Tx.set(m.tox); this._toxVer++; }
+      this._toxOn = m.toxOn;
       this._lastBodyCount = m.lastBodyCount; this._wasAlive = m.wasAlive;
       for (let k = 0; k < m.events.length; k++) this._queue.push(m.events[k]);
       this._stepsSince += m.steps;
@@ -2710,6 +2992,7 @@
       else if (name === 'removeFood') ret = this._foods.has(args[0]);
       else if (name === 'removeRepellent') ret = this._repels.has(args[0]);
       else if (name === 'removeScent') ret = this._scents.has(args[0]);
+      else if (name === 'removeCritter') ret = this._critters.has(args[0]);
       this._send(msg);
       return ret;
     };
@@ -2814,6 +3097,258 @@
       ctx.restore();
     }
   }
+
+
+  // ==========================================================================================
+  // GPU renderer (WebGL2). Same look as renderToImageData, but computed per SCREEN pixel: sharp
+  // at any size or zoom, B-spline smooth outlines, per-pixel lighting, and almost free for the
+  // CPU. SlimeMold.createRenderer(canvas) returns null where WebGL2 is not available.
+  // ==========================================================================================
+  const GL_VERT = `#version 300 es
+in vec2 aPos;
+out vec2 vUv;
+void main() { vUv = aPos * 0.5 + 0.5; gl_Position = vec4(aPos, 0.0, 1.0); }`;
+
+  const GL_FRAG = `#version 300 es
+precision highp float;
+in vec2 vUv;
+out vec4 outColor;
+uniform sampler2D tA, tB, tC, tT;
+uniform vec2 uGrid;
+uniform vec4 uView;     // world x0, y0, width, height shown
+uniform float uCell, uTime;
+uniform vec4 uQ;        // lighting, lacework, bicubic, detail noise
+uniform vec3 cBg, cSlime, cFood, cFoodSh, cSugar, cWall, cThin, cThick, cVein, cHungry, cCrust, cDigest, cTox;
+uniform float uSlimeA, uThickRef, uEdge0, uEdge1, uEdgeN, uVeinTint, uRelief, uSpec, uLight, uLace, uLaceScale, uPulse, uBodyA;
+
+float h1(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
+vec2 h2(vec2 p) { return fract(sin(vec2(dot(p, vec2(127.1, 311.7)), dot(p, vec2(269.5, 183.3)))) * 43758.5453); }
+float vn(vec2 p) { vec2 i = floor(p), f = fract(p), u = f * f * (3.0 - 2.0 * f);
+  return mix(mix(h1(i), h1(i + vec2(1.0, 0.0)), u.x), mix(h1(i + vec2(0.0, 1.0)), h1(i + vec2(1.0, 1.0)), u.x), u.y); }
+float fbm(vec2 p) { float s = 0.0, a = 0.5; for (int k = 0; k < 3; k++) { s += a * vn(p); p = p * 2.07 + 17.3; a *= 0.5; } return s / 0.875; }
+float worley(vec2 p) { // F2 - F1: 0 on the cell walls, up to ~1 in the cell centres
+  vec2 i = floor(p), f = fract(p); float d1 = 8.0, d2 = 8.0;
+  for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) {
+    vec2 g = vec2(float(x), float(y)), r = g + h2(i + g) * 0.85 - f; float d = dot(r, r);
+    if (d < d1) { d2 = d1; d1 = d; } else if (d < d2) d2 = d; }
+  return clamp((sqrt(d2) - sqrt(d1)) / 0.7, 0.0, 1.0); }
+vec4 cw(float v) { vec4 n = vec4(1.0, 2.0, 3.0, 4.0) - v, s = n * n * n;
+  float x = s.x, y = s.y - 4.0 * s.x, z = s.z - 4.0 * s.y + 6.0 * s.x; return vec4(x, y, z, 6.0 - x - y - z) * (1.0 / 6.0); }
+vec4 cubic(sampler2D t, vec2 uv) { // uniform cubic B-spline from 4 bilinear taps
+  vec2 st = uv * uGrid - 0.5, f = fract(st); st -= f;
+  vec4 xc = cw(f.x), yc = cw(f.y), c = st.xxyy + vec2(-0.5, 1.5).xyxy;
+  vec4 s = vec4(xc.xz + xc.yw, yc.xz + yc.yw), o = (c + vec4(xc.yw, yc.yw) / s) / uGrid.xxyy;
+  vec4 s0 = texture(t, o.xz), s1 = texture(t, o.yz), s2 = texture(t, o.xw), s3 = texture(t, o.yw);
+  float sx = s.x / (s.x + s.y), sy = s.z / (s.z + s.w);
+  return mix(mix(s3, s2, sx), mix(s1, s0, sx), sy); }
+vec4 smp(sampler2D t, vec2 uv) { return uQ.z > 0.5 ? cubic(t, uv) : texture(t, uv); }
+
+void main() {
+  vec2 wp = uView.xy + vec2(vUv.x, 1.0 - vUv.y) * uView.zw;   // world position (y down)
+  vec2 uv = wp / uCell / uGrid;
+  // agar
+  vec3 col = cBg;
+  if (uQ.w > 0.5) col *= 0.95 + 0.1 * fbm(wp * 0.018) + 0.04 * (vn(wp * 0.21) - 0.5);
+  vec4 B = texture(tB, uv), Cs = texture(tC, uv);
+  float tox = texture(tT, uv).r;
+  if (tox > 0.002) {
+    float ta = clamp(tox * 0.9, 0.0, 0.75) * (0.85 + 0.3 * vn(wp * 0.07));
+    col = mix(col, cTox, ta);
+    if (uQ.w > 0.5) col += vec3(0.5, 0.7, 0.3) * pow(max(0.0, vn(wp * 0.5 + vec2(uTime * 0.2, 0.0)) - 0.78) * 4.0, 2.0) * ta; // wet sheen
+  }
+  // fire zones: scorched, glowing ground
+  float hz = smoothstep(0.35, 0.9, Cs.a);
+  if (hz > 0.0) {
+    float fl = 0.55 + 0.45 * vn(wp * 0.06 + vec2(0.0, uTime * 1.7)) * vn(wp * 0.13 - vec2(uTime * 0.9, 0.0));
+    col = mix(col, vec3(0.06, 0.035, 0.02), 0.55 * hz) + vec3(1.0, 0.38, 0.06) * hz * fl * 0.5;
+  }
+  if (B.b > 0.004) col = mix(col, cSlime, min(B.b, 1.0) * uSlimeA);
+  // walls with a bevel
+  if (B.a > 0.02) {
+    vec2 dx = vec2(1.0 / uGrid.x, 0.0), dy = vec2(0.0, 1.0 / uGrid.y);
+    float wx = texture(tB, uv + dx).a - texture(tB, uv - dx).a, wy = texture(tB, uv + dy).a - texture(tB, uv - dy).a;
+    float bev = clamp(0.5 + (wx * 0.45 + wy * 0.6) * 0.9, 0.0, 1.0);
+    vec3 wc = cWall * (0.72 + 0.56 * bev) * (uQ.w > 0.5 ? 0.92 + 0.16 * vn(wp * 0.35) : 1.0);
+    col = mix(col, wc, smoothstep(0.35, 0.65, B.a));
+  }
+  vec4 A = smp(tA, uv);
+  float v = A.r;
+  // food: ragged oat flakes (grainy) and glossy sugar drops; covered food darkens while digested
+  float food = B.r > 0.0 || v > 0.0 ? smp(tB, uv).r : 0.0;
+  if (food > 0.03) {
+    float nz = uQ.w > 0.5 ? fbm(wp * 0.32) : 0.5;
+    float t = smoothstep(0.0, 1.0, (food - 0.1 - 0.12 * (nz - 0.5)) * 4.0);
+    if (t > 0.0) {
+      bool sugar = B.g > 0.5;
+      float rim = max(0.0, 1.0 - (food - 0.1) * 2.2);
+      vec3 fc = mix(sugar ? cSugar : cFood, cFoodSh, rim * (sugar ? 0.35 : 1.0));
+      fc *= sugar ? 0.97 + 0.06 * vn(wp * 0.9) : 0.8 + 0.34 * nz;
+      if (sugar && uQ.w > 0.5) fc += pow(max(0.0, vn(wp * 1.6 + vec2(uTime * 0.25, 0.0)) - 0.74) * 3.8, 3.0);
+      if (v > 0.05) fc = mix(fc, cDigest, min(1.0, v * 1.4) * 0.65);
+      col = mix(col, fc, t);
+    }
+  }
+  // the plasmodium
+  float en = uQ.w > 0.5 ? 1.0 + uEdgeN * (vn(wp / (uCell * 2.2)) - 0.5) : 1.0;
+  float e0 = uEdge0 * en, e1 = uEdge1 * en;
+  if (v > e0) {
+    float a = smoothstep(e0, e1, v);
+    float occ = Cs.b, sat = occ > 0.02 ? Cs.r / occ : 1.0, dorm = occ > 0.02 ? Cs.g / occ : 0.0;
+    float lace = 0.0;
+    if (uQ.y > 0.5 && dorm < 0.9 && A.a > 0.02) {
+      // the maturing sheet becomes a net: translucent thin film inside each mesh, strands around it
+      float wob = vn(wp * 0.13) - 0.5;
+      float wv = worley(wp / (uCell * uLaceScale) + 0.7 * wob);
+      float open = 1.0 - A.a * (1.0 - dorm) * uLace;
+      float th = 0.5 + 0.5 * open;
+      lace = smoothstep(th, th + 0.3, wv);
+      a *= 1.0 - 0.62 * lace;
+    }
+    float tt = 1.0 - exp(-v / uThickRef) * (1.0 + 0.6 * lace);
+    tt = clamp(tt, 0.0, 1.0);
+    vec3 c = mix(cThin, cThick, tt) * (1.0 - 0.12 * lace);
+    float alpha = 0.55 + 0.45 * tt;
+    if (A.g > 0.04) c = mix(c, cVein, min(1.0, A.g * 0.55) * uVeinTint);
+    c = mix(c, cHungry, (sat >= 1.0 ? 0.0 : 1.0 - sat) * 0.55 * (1.0 - dorm));
+    if (tox > 0.05) c = mix(c, c * vec3(0.72, 0.92, 0.5), clamp(tox * 0.4, 0.0, 0.5));
+    if (dorm > 0.01) {
+      float wv = worley(wp / (uCell * 1.9));
+      c = mix(c, cCrust, dorm * 0.85) * (1.0 - (wv < 0.12 ? (0.12 - wv) * 8.0 : 0.0) * 0.45 * dorm);
+    }
+    float shade = 1.0, hi = 0.0;
+    if (uQ.x > 0.5) {
+      vec2 dx = vec2(1.0 / uGrid.x, 0.0), dy = vec2(0.0, 1.0 / uGrid.y);
+      vec4 x1 = smp(tA, uv + dx), x0 = smp(tA, uv - dx), y1 = smp(tA, uv + dy), y0 = smp(tA, uv - dy);
+      float gx = 0.5 * ((x1.r + uRelief * x1.g) - (x0.r + uRelief * x0.g)), gy = 0.5 * ((y1.r + uRelief * y1.g) - (y0.r + uRelief * y0.g));
+      vec3 n = normalize(vec3(-1.3 * gx, -1.3 * gy, 1.0));
+      vec3 L = normalize(vec3(-0.45, -0.6, 0.66)), Hh = normalize(L + vec3(0.0, 0.0, 1.0));
+      float dl = max(dot(n, L), 0.0) / L.z;
+      if (dl < 0.6) dl = 0.6 + (dl - 0.6) * 0.4;
+      shade = 1.0 + uLight * (dl - 1.0);
+      hi = uSpec * (1.0 - 0.85 * dorm) * max(0.0, pow(max(dot(n, Hh), 0.0), 40.0) - pow(Hh.z, 40.0));
+      // thin sheet lets light through: a soft inner glow toward the margin
+      c += vec3(0.06, 0.05, 0.0) * (1.0 - tt) * (1.0 - dorm);
+    }
+    shade *= 1.0 + uPulse * A.b;
+    c = c * shade + vec3(1.0, 1.0, 0.94) * hi;
+    alpha *= a * uBodyA;
+    if (food > 0.1) alpha *= 1.0 - 0.38 * min(1.0, food);
+    col = mix(col, c, alpha);
+  }
+  outColor = vec4(col, 1.0);
+}`;
+
+  function glShader(gl, type, src) {
+    const sh = gl.createShader(type);
+    gl.shaderSource(sh, src); gl.compileShader(sh);
+    if (!gl.getShaderParameter(sh, gl.COMPILE_STATUS)) throw new Error('SlimeMold GL shader: ' + gl.getShaderInfoLog(sh));
+    return sh;
+  }
+  const rgb = (c) => [c[0] / 255, c[1] / 255, c[2] / 255];
+
+  class GLRenderer {
+    constructor(canvas, gl) {
+      this.canvas = canvas; this.gl = gl; this.lost = false;
+      const prog = gl.createProgram();
+      gl.attachShader(prog, glShader(gl, gl.VERTEX_SHADER, GL_VERT));
+      gl.attachShader(prog, glShader(gl, gl.FRAGMENT_SHADER, GL_FRAG));
+      gl.linkProgram(prog);
+      if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) throw new Error('SlimeMold GL link: ' + gl.getProgramInfoLog(prog));
+      this.prog = prog;
+      this.u = {};
+      const n = gl.getProgramParameter(prog, gl.ACTIVE_UNIFORMS);
+      for (let k = 0; k < n; k++) { const info = gl.getActiveUniform(prog, k); this.u[info.name] = gl.getUniformLocation(prog, info.name); }
+      this.vao = gl.createVertexArray();
+      gl.bindVertexArray(this.vao);
+      const buf = gl.createBuffer();
+      gl.bindBuffer(gl.ARRAY_BUFFER, buf);
+      gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW);
+      const loc = gl.getAttribLocation(prog, 'aPos');
+      gl.enableVertexAttribArray(loc);
+      gl.vertexAttribPointer(loc, 2, gl.FLOAT, false, 0, 0);
+      this.tex = [0, 1, 2, 3].map(() => {
+        const t = gl.createTexture();
+        gl.bindTexture(gl.TEXTURE_2D, t);
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+        return t;
+      });
+      this.prep = {}; this.size = null; this.frame = 0; this.t0 = now();
+      canvas.addEventListener('webglcontextlost', (e) => { e.preventDefault(); this.lost = true; });
+    }
+
+    _upload(k, w, h, fmt, data, init) {
+      const gl = this.gl;
+      gl.activeTexture(gl.TEXTURE0 + k);
+      gl.bindTexture(gl.TEXTURE_2D, this.tex[k]);
+      if (init) gl.texImage2D(gl.TEXTURE_2D, 0, fmt === 1 ? gl.R16F : gl.RGBA16F, w, h, 0, fmt === 1 ? gl.RED : gl.RGBA, gl.FLOAT, data);
+      else gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, w, h, fmt === 1 ? gl.RED : gl.RGBA, gl.FLOAT, data);
+    }
+
+    /**
+     * Draw the world (or the view rectangle {x, y, width, height} in world units) into the whole
+     * canvas. opts: style keys of SlimeMold.RENDER_DEFAULTS plus quality: 'high' | 'low'
+     * ('low' drops lighting, lacework, smoothing and fine noise) and staticEvery (frames between
+     * uploads of the slowly changing plate layer, default 1).
+     */
+    render(sim, opts) {
+      if (this.lost) return false;
+      const gl = this.gl, o = Object.assign({}, RENDER_DEFAULTS, opts || {}), low = o.quality === 'low';
+      if (sim._pull && !sim._local) { sim._pull(); if (!sim._asked) sim._frame(0); }
+      const W = sim.W, H = sim.H, init = !this.size || this.size[0] !== W || this.size[1] !== H || this.size[2] !== sim.cw;
+      const every = Math.max(1, o.staticEvery | 0 || 1);
+      const full = init || this.frame % every === 0;
+      const P = sim._glPrep(this.prep, full);
+      this._upload(0, W, H, 4, P.A, init);
+      if (full) this._upload(1, W, H, 4, P.B, init);
+      this._upload(2, W, H, 4, P.C, init);
+      this._upload(3, sim.cw, sim.ch, 1, sim.Tx, init);
+      this.size = [W, H, sim.cw];
+      this.frame++;
+      const cw = this.canvas.width, ch = this.canvas.height;
+      gl.viewport(0, 0, cw, ch);
+      gl.useProgram(this.prog);
+      gl.bindVertexArray(this.vao);
+      const u = this.u, cs = sim.cellSize;
+      ['tA', 'tB', 'tC', 'tT'].forEach((nm, k) => { gl.activeTexture(gl.TEXTURE0 + k); gl.bindTexture(gl.TEXTURE_2D, this.tex[k]); gl.uniform1i(u[nm], k); });
+      gl.uniform2f(u.uGrid, W, H);
+      const vx = o.x != null ? o.x : 0, vy = o.y != null ? o.y : 0, vw = o.width != null ? o.width : W * cs, vh = o.height != null ? o.height : H * cs;
+      gl.uniform4f(u.uView, vx, vy, vw, vh);
+      gl.uniform1f(u.uCell, cs);
+      gl.uniform1f(u.uTime, (now() - this.t0) / 1000);
+      gl.uniform4f(u.uQ, low ? 0 : o.lighting > 0 ? 1 : 0, low ? 0 : o.lacework > 0 ? 1 : 0, low ? 0 : o.smooth ? 1 : 0, low ? 0 : 1);
+      const col = (nm, c) => gl.uniform3fv(u[nm], rgb(c));
+      col('cBg', o.background); col('cSlime', o.slimeColor); col('cFood', o.foodColor); col('cFoodSh', o.foodShadow); col('cSugar', o.sugarColor);
+      col('cWall', o.wallColor); col('cThin', o.thinColor); col('cThick', o.thickColor); col('cVein', o.veinColor); col('cHungry', o.hungryColor);
+      col('cCrust', o.crustColor); col('cDigest', o.digestColor); col('cTox', o.poisonColor || [96, 132, 44]);
+      gl.uniform1f(u.uSlimeA, o.showSlime ? o.slimeAlpha : 0);
+      gl.uniform1f(u.uThickRef, o.thicknessRef);
+      gl.uniform1f(u.uEdge0, o.edgeLow); gl.uniform1f(u.uEdge1, o.edgeHigh); gl.uniform1f(u.uEdgeN, o.edgeNoise || 0);
+      gl.uniform1f(u.uVeinTint, o.veinTint || 0); gl.uniform1f(u.uRelief, o.veinRelief || 0);
+      gl.uniform1f(u.uSpec, o.specular); gl.uniform1f(u.uLight, o.lighting);
+      gl.uniform1f(u.uLace, o.lacework); gl.uniform1f(u.uLaceScale, o.laceScale);
+      gl.uniform1f(u.uPulse, o.pulseShading || 0); gl.uniform1f(u.uBodyA, o.bodyAlpha);
+      gl.drawArrays(gl.TRIANGLES, 0, 3);
+      return true;
+    }
+
+    dispose() {
+      const gl = this.gl;
+      for (const t of this.tex) gl.deleteTexture(t);
+      gl.deleteProgram(this.prog);
+      gl.deleteVertexArray(this.vao);
+    }
+  }
+
+  /** WebGL2 renderer for a canvas of its own (null if unavailable). See GLRenderer#render. */
+  SlimeMold.createRenderer = function (canvas) {
+    let gl = null;
+    try { gl = canvas.getContext('webgl2', { antialias: false, alpha: false, depth: false, stencil: false, preserveDrawingBuffer: false }); } catch (e) { gl = null; }
+    if (!gl) return null;
+    try { return new GLRenderer(canvas, gl); } catch (e) { if (typeof console !== 'undefined') console.warn(String(e)); return null; }
+  };
 
   SlimeMold.StreamParticles = StreamParticles;
   return { SlimeMold, StreamParticles };

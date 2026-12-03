@@ -22,14 +22,20 @@ The organism is a living, mass-conserving plasmodium that:
   shrinks a little, then forms a dormant sclerotium (an orange-brown crust that stops pulsing).
   The sclerotium wakes up when it touches or smells food, or when nutrients are dripped onto it;
 - **never dies** (default): starvation stops at a floor, severed pieces crawl back and fuse, and
-  crumbs are taken up by a nearby body. Set `immortal: false` for a mortal organism.
+  crumbs are taken up by a nearby body. Set `immortal: false` for a mortal organism;
+- **faces dangers**: fire and salt burn it, spilled poison spreads and burns, and beetles and slugs
+  hunt it and graze on it. It flees all of them and stops losing mass at its floor.
+
+It ships with two renderers: a CPU renderer that works anywhere, including Node, and a WebGL2
+renderer that shades every screen pixel. The WebGL2 one gives smooth outlines, glossy raised veins,
+a translucent net in the fans and glowing fire, and stays sharp at any zoom.
 
 ## Files
 
 | File | What it is |
 | --- | --- |
 | `slime-mold.js` | **The library.** This is the file to hand to another project or session. Its header comment is the full documentation: quick start, API reference, events, rendering, threads, performance and a description of the model. |
-| `demo.html` | Sandbox (open it in a browser next to `slime-mold.js`). Feed it oat flakes, sugar, a feast or scent lures, or drip nutrients onto it. Draw walls, sprinkle salt, shine light, erase, poke it, sever it with a knife or inoculate more slime. Choose the slime size and the plate size, and run at 1x-25x. |
+| `demo.html` | Sandbox (open it in a browser next to `slime-mold.js`). **Feed:** oat flakes, sugar, a feast, scent lures, nutrient drops. **Terrain:** walls, salt, light, eraser. **Dangers:** fire, poison, beetles, slugs. **Slime:** inoculate, knife, remove, poke. Also: brush size (scroll wheel), zoom and pan, clear buttons, slime size (or none) and plate size, 1x-25x speed, performance mode. |
 | `test/slime-mold.test.js` | Behavioural tests (`npm test`, Node 18+). |
 
 ## Quick start
@@ -59,6 +65,10 @@ The organism is a living, mass-conserving plasmodium that:
 ```
 
 Node / bundlers: `const SlimeMold = require('./slime-mold.js');`
+
+For the GPU look, give the renderer a canvas of its own:
+`const r = SlimeMold.createRenderer(glCanvas); r.render(slime);`. It returns `null` where WebGL2 is
+missing, so keep `slime.draw(ctx)` as the fallback.
 
 To run the simulation off the main thread, create it with `SlimeMold.threaded({...})` instead of
 `new SlimeMold({...})`. The rest of the code stays the same. It uses a Web Worker built from the

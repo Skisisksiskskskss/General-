@@ -15,7 +15,7 @@ function assertFinite(sim) {
 const dist = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
 // protoplasm + nutrients the simulation should hold, given what went in and out
 const living = (sim) => sim.totalMass() + sim.totalNutrients();
-const expectedLiving = (sim, start) => start + sim.params.foodYield * sim.stats.eaten - sim.stats.upkeep - sim.stats.burned - sim.stats.lost;
+const expectedLiving = (sim, start) => start + sim.params.foodYield * sim.stats.eaten - sim.stats.upkeep - sim.stats.burned - sim.stats.lost - sim.stats.hurt - sim.stats.removed;
 
 test('exports work for CommonJS and globalThis', () => {
   assert.equal(typeof SlimeMold, 'function');
@@ -418,4 +418,75 @@ test('nothing dies: a severed piece is not lost and finds its way back', () => {
   const used = sim.stats.upkeep - statsBefore.upkeep + sim.stats.burned - statsBefore.burned;
   assert.equal(sim.stats.lost, statsBefore.lost, 'no protoplasm may be lost');
   assert.ok(Math.abs(living(sim) - (start - used)) < 0.05, 'protoplasm + nutrients must balance');
+});
+
+// ------------------------------------------------------------------ dangers & clearing
+test('fire hurts and drives the slime away, but never below its floor', () => {
+  const sim = new SlimeMold({ width: 640, height: 400, seed: 3 });
+  sim.spawn(320, 200, { radius: 50, mass: 600 });
+  const start = living(sim);
+  const id = sim.addRepellent(320, 200, { radius: 40, strength: 2.5, harm: 1, kind: 'fire' });
+  assert.equal(sim.getRepellents()[0].kind, 'fire');
+  run(sim, 20);
+  assert.ok(sim.stats.hurt > 5, 'fire should burn protoplasm');
+  assert.ok(sim.thicknessAt(320, 200) < 0.05, 'the slime should flee the fire');
+  assert.ok(Math.abs(living(sim) - expectedLiving(sim, start)) < 0.05, 'damage bookkeeping drifted');
+  sim.removeRepellent(id);
+  let mx = 0; for (let i = 0; i < sim.N; i++) mx = Math.max(mx, sim.harmZ[i]);
+  assert.ok(mx < 1e-4, 'removing the zone removes its harm');
+  // engulfed in fire: shrinks to the floor and stops there
+  const small = new SlimeMold({ width: 400, height: 300, seed: 6, minMass: 150 });
+  small.spawn(200, 150, { radius: 40, mass: 300 });
+  small.addRepellent(200, 150, { radius: 160, strength: 0.2, harm: 1 });
+  run(small, 60);
+  assert.ok(small.totalMass() > 140 && small.totalMass() < 160, `floor not respected (${small.totalMass()})`);
+});
+
+test('poison spreads, burns, repels and breaks down', () => {
+  const sim = new SlimeMold({ width: 640, height: 400, seed: 4 });
+  sim.spawn(320, 200, { radius: 50, mass: 600 });
+  sim.addPoison(360, 200, { amount: 4, radius: 30 });
+  assert.ok(sim.poisonAt(360, 200) > 1);
+  run(sim, 20);
+  assert.ok(sim.stats.hurt > 20 && sim.totalMass() > 400, `poison should hurt, not destroy (${sim.totalMass()})`);
+  assert.ok(sim.poisonAt(420, 200) > 0.01, 'poison should spread');
+  run(sim, 400);
+  assert.equal(sim._toxOn, false, 'poison should break down completely');
+  sim.addPoison(100, 100); sim.clearPoison();
+  assert.equal(sim.poisonAt(100, 100), 0);
+});
+
+test('critters hunt and graze the slime, rest when full, and can be removed', () => {
+  const sim = new SlimeMold({ width: 640, height: 400, seed: 5 });
+  sim.spawn(320, 200, { radius: 50, mass: 600 });
+  const start = living(sim);
+  const b = sim.addCritter(100, 100, { kind: 'beetle' }), s = sim.addCritter(560, 320, { kind: 'slug' });
+  run(sim, 60);
+  const cs = sim.getCritters();
+  assert.equal(cs.length, 2);
+  assert.ok(cs.every((c) => c.eaten > 10), 'both critters should have found and eaten slime');
+  assert.ok(cs.some((c) => c.resting), 'a full critter rests');
+  assert.equal(sim.getBodies().length, 1, 'grazing should not shred the body');
+  assert.ok(Math.abs(living(sim) - expectedLiving(sim, start)) < 0.05, 'grazing bookkeeping drifted');
+  assert.ok(sim.removeCritter(b) && !sim.removeCritter(b));
+  sim.clearCritters();
+  assert.equal(sim.getCritters().length, 0);
+  void s;
+});
+
+test('slime can be removed by hand even though it is immortal', () => {
+  const sim = new SlimeMold({ width: 400, height: 300, seed: 7 });
+  sim.spawn(200, 150, { radius: 40, mass: 300 });
+  run(sim, 2);
+  const m0 = sim.totalMass();
+  const r = sim.removeSlime(200, 150, 20);
+  assert.ok(r > 0 && Math.abs(sim.totalMass() - (m0 - r)) < 1e-3);
+  const ev = []; sim.on('extinct', () => ev.push(1));
+  sim.addFood(100, 100); sim.addScent(300, 200);
+  sim.clearSlime(); sim.clearFood(); sim.clearScents();
+  run(sim, 0.2);
+  assert.equal(sim.nActive, 0);
+  assert.equal(ev.length, 1);
+  assert.equal(sim.getFoods().length, 0);
+  assert.equal(sim.getScents().length, 0);
 });

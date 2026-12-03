@@ -9,17 +9,20 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=Space+Grotesk:wght@500;600&display=swap">
 <style>
-  /* Layout: one-screen lab bench. The agar plate (canvas) fills the bench; two tool rails and an
-     instrument readout sit around it and wrap on narrow screens. Single dark look by design. */
+  /* Layout: a lab-bench sandbox. Tool sidebar on the left, simulation bar on top, the agar plate
+     fills the rest, an instrument strip at the bottom. Collapses to one column on narrow screens.
+     Single dark look by design. */
   :root {
-    --bench: #100e0b;
+    --bench: #0f0d0a;
     --agar: #16130f;
-    --panel: #1c1813;
-    --line: #352d22;
+    --panel: #1b1712;
+    --panel-2: #231e17;
+    --line: #342b20;
     --text: #ece3cc;
-    --muted: #9b907a;
+    --muted: #978c76;
     --plasmodium: #f5c21b;
     --plasmodium-ink: #1a1405;
+    --danger: #e0673a;
     --crust: #b0662a;
     --font-display: "Space Grotesk", "Segoe UI", system-ui, sans-serif;
     --font-data: "IBM Plex Mono", ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
@@ -28,194 +31,282 @@
   }
   html, body { height: 100%; }
   body {
-    margin: 0; background: var(--bench); color: var(--text); font: 14px/1.45 var(--font-body);
-    display: flex; flex-direction: column; overflow: hidden;
+    margin: 0; background: var(--bench); color: var(--text); font: 13.5px/1.4 var(--font-body);
+    display: grid; grid-template-columns: 244px minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr) auto;
+    grid-template-areas: "top top" "side main" "side status";
+    gap: 10px 14px; overflow: hidden; box-sizing: border-box;
     padding-left: max(16px, env(safe-area-inset-left, 0px));
     padding-right: max(16px, env(safe-area-inset-right, 0px));
-    padding-block: 12px; box-sizing: border-box; gap: 8px;
+    padding-block: 12px;
   }
-  header { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 18px; }
-  h1 { font: 600 18px/1.1 var(--font-display); letter-spacing: 0.01em; margin: 0; text-wrap: balance; }
+  button, select, input { font: inherit; color: inherit; }
+  .top { grid-area: top; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; }
+  h1 { font: 600 18px/1.1 var(--font-display); margin: 0 6px 0 0; letter-spacing: 0.01em; white-space: nowrap; }
   h1 em { font-style: normal; color: var(--plasmodium); }
-  .sub { color: var(--muted); font-size: 12.5px; }
-  .rail { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
-  .rail .sep { width: 1px; height: 22px; background: var(--line); margin: 0 4px; }
-  .group { font: 500 10.5px/1 var(--font-data); color: var(--muted); text-transform: uppercase; letter-spacing: 0.08em; margin-right: 2px; }
-  button, select {
-    font: 500 12.5px/1 var(--font-body); color: var(--text); background: var(--panel);
-    border: 1px solid var(--line); border-radius: 6px; padding: 7px 10px; cursor: pointer;
+  .bar { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+  .sep { width: 1px; height: 22px; background: var(--line); }
+  .btn {
+    font: 500 12.5px/1 var(--font-body); background: var(--panel); border: 1px solid var(--line);
+    border-radius: 7px; padding: 7px 10px; cursor: pointer; display: inline-flex; align-items: center; gap: 6px; white-space: nowrap;
   }
-  select { padding: 6px 8px; }
-  button:hover, select:hover { border-color: #5a4d39; }
-  button:focus-visible, select:focus-visible { outline: 2px solid var(--plasmodium); outline-offset: 1px; }
-  button[aria-pressed="true"] { background: var(--plasmodium); color: var(--plasmodium-ink); border-color: var(--plasmodium); }
-  button kbd { font: 500 10.5px var(--font-data); opacity: 0.55; margin-left: 5px; }
+  .btn:hover { border-color: #5a4d39; background: var(--panel-2); }
+  .btn:focus-visible, select:focus-visible, input:focus-visible { outline: 2px solid var(--plasmodium); outline-offset: 1px; }
+  .btn[aria-pressed="true"] { background: var(--plasmodium); color: var(--plasmodium-ink); border-color: var(--plasmodium); }
+  .btn kbd, .tool kbd { font: 500 10.5px var(--font-data); opacity: 0.6; }
+  .seg { display: inline-flex; border: 1px solid var(--line); border-radius: 7px; overflow: hidden; }
+  .seg button { border: 0; border-right: 1px solid var(--line); background: var(--panel); padding: 7px 9px; cursor: pointer; font: 500 12px var(--font-data); }
+  .seg button:last-child { border-right: 0; }
+  .seg button[aria-pressed="true"] { background: var(--plasmodium); color: var(--plasmodium-ink); }
   label.field { display: inline-flex; align-items: center; gap: 6px; color: var(--muted); font-size: 12px; }
-  .plate { position: relative; flex: 1; min-height: 0; display: flex; align-items: center; justify-content: center; }
-  canvas {
-    display: block; border-radius: 10px; background: var(--agar); touch-action: none;
-    box-shadow: 0 0 0 1px var(--line), 0 18px 50px rgba(0, 0, 0, 0.45); cursor: crosshair;
-    max-width: 100%;
+  select { background: var(--panel); border: 1px solid var(--line); border-radius: 7px; padding: 6px 8px; cursor: pointer; }
+
+  .side { grid-area: side; display: flex; flex-direction: column; gap: 12px; overflow-y: auto; min-height: 0; padding-right: 2px; }
+  .group h2 { font: 500 10.5px/1 var(--font-data); color: var(--muted); text-transform: uppercase; letter-spacing: 0.1em; margin: 0 0 6px; }
+  .group h2.danger { color: var(--danger); }
+  .tools { display: grid; grid-template-columns: 1fr 1fr; gap: 5px; }
+  .tool {
+    display: flex; align-items: center; gap: 7px; padding: 7px 8px; border-radius: 7px; cursor: pointer;
+    background: var(--panel); border: 1px solid var(--line); font: 500 12.5px/1.1 var(--font-body); text-align: left; min-width: 0;
   }
-  .readout {
-    display: flex; flex-wrap: wrap; align-items: center; gap: 4px 16px; font: 12px/1.3 var(--font-data); color: var(--muted);
-    font-variant-numeric: tabular-nums;
-  }
+  .tool span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .tool svg { width: 18px; height: 18px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+  .tool:hover { border-color: #5a4d39; background: var(--panel-2); }
+  .tool:focus-visible { outline: 2px solid var(--plasmodium); outline-offset: 1px; }
+  .tool[aria-pressed="true"] { background: var(--plasmodium); color: var(--plasmodium-ink); border-color: var(--plasmodium); }
+  .tool.danger[aria-pressed="true"] { background: var(--danger); border-color: var(--danger); color: #1c0c05; }
+  .brush { display: grid; grid-template-columns: 1fr auto; gap: 6px 10px; align-items: center; }
+  .brush input[type=range] { width: 100%; accent-color: var(--plasmodium); }
+  .brush output { font: 500 12px var(--font-data); color: var(--text); min-width: 3.5em; text-align: right; }
+  .brush small { grid-column: 1 / -1; color: var(--muted); font-size: 11.5px; }
+  .clear { display: grid; grid-template-columns: 1fr 1fr; gap: 5px; }
+  .clear .btn { justify-content: center; padding: 6px 6px; font-size: 12px; }
+
+  .plate { grid-area: main; position: relative; min-height: 0; display: flex; align-items: center; justify-content: center; }
+  .stage { position: relative; border-radius: 12px; overflow: hidden; box-shadow: 0 0 0 1px var(--line), 0 18px 50px rgba(0, 0, 0, 0.5); background: var(--agar); }
+  .stage canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+  #ov { cursor: none; touch-action: none; }
+  .badge { position: absolute; left: 10px; top: 10px; font: 500 11.5px var(--font-data); background: rgba(27, 23, 18, 0.88); border: 1px solid var(--line); border-radius: 6px; padding: 4px 8px; pointer-events: none; }
+  .paused-tag { left: 50%; transform: translateX(-50%); }
+  .toasts { position: absolute; right: 12px; bottom: 12px; display: flex; flex-direction: column; gap: 6px; align-items: flex-end; pointer-events: none; }
+  .toast { font: 12px var(--font-data); background: rgba(27, 23, 18, 0.93); border: 1px solid var(--line); border-radius: 6px; padding: 6px 9px; transition: opacity 0.6s; max-width: 340px; }
+  .toast.warn { border-color: #6b3a22; }
+
+  .status { grid-area: status; display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+  .readout { display: flex; flex-wrap: wrap; align-items: center; gap: 3px 15px; font: 12px/1.3 var(--font-data); color: var(--muted); font-variant-numeric: tabular-nums; }
   .readout b { color: var(--text); font-weight: 500; }
   .readout b.dormant { color: var(--crust); }
-  .pulse-dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: var(--plasmodium); vertical-align: 0; margin-right: 5px; }
-  .meter { display: inline-block; width: 56px; height: 7px; border-radius: 4px; background: var(--line); vertical-align: 0; margin: 0 5px; overflow: hidden; }
+  .readout b.hurt { color: var(--danger); }
+  .pulse-dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: var(--plasmodium); margin-right: 5px; }
+  .meter { display: inline-block; width: 56px; height: 7px; border-radius: 4px; background: var(--line); margin: 0 5px; overflow: hidden; vertical-align: 0; }
   .meter i { display: block; height: 100%; width: 100%; background: var(--plasmodium); border-radius: 4px; transition: width 0.3s; }
-  .legend { color: var(--muted); font-size: 12px; display: flex; flex-wrap: wrap; gap: 4px 14px; }
-  .legend i { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 5px; vertical-align: -1px; }
-  .toasts { position: absolute; right: 12px; bottom: 12px; display: flex; flex-direction: column; gap: 6px; align-items: flex-end; pointer-events: none; }
-  .toast { font: 12px var(--font-data); background: rgba(28, 24, 19, 0.92); border: 1px solid var(--line); border-radius: 6px; padding: 6px 9px; transition: opacity 0.6s; max-width: 320px; }
-  .paused-tag { position: absolute; left: 50%; top: 14px; transform: translateX(-50%); font: 500 12px var(--font-data); background: rgba(28, 24, 19, 0.92); border: 1px solid var(--line); border-radius: 6px; padding: 5px 10px; }
-  .hint { color: var(--muted); font-size: 12px; min-height: 1.45em; }
-  @media (max-width: 640px) { .sub, .legend, .hint { display: none; } button kbd { display: none; } .group { display: none; } }
+  .inspect { font: 12px/1.35 var(--font-data); color: var(--text); min-height: 1.35em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .inspect .k { color: var(--muted); }
+
+  .help { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; background: rgba(8, 6, 4, 0.6); z-index: 20; }
+  .help[hidden] { display: none; }
+  .help-card { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 18px 22px; max-width: 560px; width: calc(100% - 32px); max-height: 85vh; overflow: auto; box-shadow: 0 20px 60px rgba(0, 0, 0, 0.6); }
+  .help-card h2 { font: 600 16px var(--font-display); margin: 0 0 10px; }
+  .help-card dl { display: grid; grid-template-columns: auto 1fr; gap: 6px 14px; margin: 0 0 12px; font-size: 13px; }
+  .help-card dt { font: 500 12px var(--font-data); color: var(--plasmodium); white-space: nowrap; }
+  .help-card dd { margin: 0; color: var(--text); }
+  .help-card p { color: var(--muted); margin: 0 0 12px; font-size: 13px; }
+
+  @media (max-width: 860px) {
+    body { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto auto minmax(0, 1fr) auto; grid-template-areas: "top" "side" "main" "status"; overflow: auto; }
+    .side { flex-direction: row; overflow-x: auto; overflow-y: hidden; gap: 14px; padding-bottom: 4px; }
+    .group { flex: none; }
+    .tools { grid-template-columns: repeat(5, auto); }
+    .plate { min-height: 60vh; }
+  }
   @media (prefers-reduced-motion: reduce) { .toast, .meter i { transition: none; } }
 </style>
 </head>
 <body>
-<header>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="i-oat" viewBox="0 0 20 20"><ellipse cx="10" cy="10" rx="7.5" ry="5" transform="rotate(-25 10 10)"/><path d="M5.5 12.3 14.5 7.7M7 9.2l1.5 1.8M11 7.6l1.4 1.9"/></symbol>
+  <symbol id="i-sugar" viewBox="0 0 20 20"><path d="M10 3.5 15.5 6.5v7L10 16.5 4.5 13.5v-7z"/><path d="M4.5 6.5 10 9.5l5.5-3M10 9.5v7"/></symbol>
+  <symbol id="i-feast" viewBox="0 0 20 20"><ellipse cx="7" cy="13" rx="4.5" ry="2.6"/><ellipse cx="13.2" cy="12.6" rx="4.3" ry="2.6"/><ellipse cx="10" cy="8" rx="4.5" ry="2.6"/></symbol>
+  <symbol id="i-scent" viewBox="0 0 20 20"><path d="M6 16c-2-2.5 2-4.5 0-7S6 4 6 4M10.5 16c-2-2.5 2-4.5 0-7s0-5 0-5M15 16c-2-2.5 2-4.5 0-7s0-5 0-5"/></symbol>
+  <symbol id="i-drip" viewBox="0 0 20 20"><path d="M13.5 3.5l3 3-7.5 7.5-3 .5.5-3zM12 5l3 3"/><path d="M5 15.5c0 1.2-.7 2-1.5 2S2 16.7 2 15.5 3.5 12.5 3.5 12.5 5 14.3 5 15.5z"/></symbol>
+  <symbol id="i-wall" viewBox="0 0 20 20"><rect x="3" y="5" width="14" height="10" rx="1"/><path d="M3 10h14M8 5v5M12 10v5"/></symbol>
+  <symbol id="i-salt" viewBox="0 0 20 20"><rect x="4" y="11" width="3" height="3" transform="rotate(15 5.5 12.5)"/><rect x="11" y="12" width="3.4" height="3.4" transform="rotate(-20 12.7 13.7)"/><rect x="8" y="5" width="3" height="3" transform="rotate(35 9.5 6.5)"/><path d="M15 6.5h.01M5.5 7h.01M10 16.5h.01"/></symbol>
+  <symbol id="i-light" viewBox="0 0 20 20"><circle cx="10" cy="10" r="3.2"/><path d="M10 2.5v2M10 15.5v2M2.5 10h2M15.5 10h2M4.7 4.7l1.4 1.4M13.9 13.9l1.4 1.4M4.7 15.3l1.4-1.4M13.9 6.1l1.4-1.4"/></symbol>
+  <symbol id="i-erase" viewBox="0 0 20 20"><path d="M8 16.5h8M3.6 12.6l7-7a1.6 1.6 0 0 1 2.2 0l2.6 2.6a1.6 1.6 0 0 1 0 2.2L10 16H7.4l-3.8-1.2a1.6 1.6 0 0 1 0-2.2z"/><path d="M7 9.4l3.6 3.6"/></symbol>
+  <symbol id="i-fire" viewBox="0 0 20 20"><path d="M10 17.5c3.3 0 5.5-2.3 5.5-5.3 0-3.7-3.4-5.3-3.9-9.2-2.2 1.6-3.3 3.6-3 6.1-1.2-.6-1.8-1.8-1.8-3.1C5.4 7.6 4.5 9.6 4.5 12.2c0 3 2.2 5.3 5.5 5.3z"/><path d="M10 17.5c-1.5 0-2.4-1-2.4-2.4 0-1.6 1.6-2.4 2-4 1.2.9 2.8 2.2 2.8 4 0 1.4-1 2.4-2.4 2.4z"/></symbol>
+  <symbol id="i-poison" viewBox="0 0 20 20"><path d="M8 3h4M8.6 3v4.2L4.8 14a2 2 0 0 0 1.8 3h6.8a2 2 0 0 0 1.8-3l-3.8-6.8V3"/><path d="M6.3 12.5h7.4"/><circle cx="9" cy="14.8" r=".6"/><circle cx="11.6" cy="15.4" r=".5"/></symbol>
+  <symbol id="i-beetle" viewBox="0 0 20 20"><ellipse cx="10" cy="11.5" rx="4" ry="5"/><circle cx="10" cy="5.3" r="1.8"/><path d="M10 7v9.5M6.2 9.5 3.5 8M6 12.5H3M6.5 15l-2.5 2M13.8 9.5l2.7-1.5M14 12.5h3M13.5 15l2.5 2M9 3.7 7.8 2M11 3.7 12.2 2"/></symbol>
+  <symbol id="i-slug" viewBox="0 0 20 20"><path d="M2.5 14.5c2-.3 3.5-.5 6-.5 3.5 0 5.5-1 7-3 .8-1.1.9-2.4 0-3-1.2-.8-2.6.3-3.4 1.4-1.2 1.6-4.4 2.6-7.6 3.6-1.3.4-2 1.5-2 1.5z"/><path d="M15.4 7.6 16.5 4M14.4 7.4 14 3.8"/><circle cx="16.6" cy="3.6" r=".6"/><circle cx="13.9" cy="3.4" r=".6"/></symbol>
+  <symbol id="i-blob" viewBox="0 0 20 20"><path d="M10 3.5c3.4 0 5.6 2.4 5.3 5.4-.2 1.6.9 2.6.6 4.4-.4 2.4-3 3.4-5.6 3.2-2.4-.2-3.5-1.3-5.2-1.6C3.2 14.6 3 12.4 4 10.6c.8-1.5.2-2.7.9-4.2C5.9 4.5 7.6 3.5 10 3.5z"/><path d="M10 7.3v5.4M7.3 10h5.4"/></symbol>
+  <symbol id="i-knife" viewBox="0 0 20 20"><path d="M3.5 16.5 13 7l3 .5-.5 2.8-9 8.2z"/><path d="M13 7l2.6-2.6a1.4 1.4 0 0 1 2 2L15.5 8.5"/></symbol>
+  <symbol id="i-remove" viewBox="0 0 20 20"><path d="M4 6h12M8 6V4h4v2M5.5 6l.8 10.2a1.5 1.5 0 0 0 1.5 1.3h4.4a1.5 1.5 0 0 0 1.5-1.3L14.5 6"/><path d="M8.5 9v5.5M11.5 9v5.5"/></symbol>
+  <symbol id="i-poke" viewBox="0 0 20 20"><circle cx="10" cy="10" r="2"/><circle cx="10" cy="10" r="5"/><path d="M10 2.5v2.5M10 15v2.5M2.5 10H5M15 10h2.5"/></symbol>
+</svg>
+
+<header class="top">
   <h1><em>Physarum</em> plate</h1>
-  <span class="sub">A living slime mold on agar. Feed it, shape its world, watch it spread veins, digest and sleep. It never dies.</span>
+  <div class="bar" role="toolbar" aria-label="Simulation">
+    <button class="btn" id="pause" title="Pause / resume (Space)">Pause <kbd>Space</kbd></button>
+    <span class="seg" id="speeds" role="group" aria-label="Speed ([ and ] keys)"></span>
+    <button class="btn" id="particles" aria-pressed="true" title="Show the protoplasm streaming (T)">Streaming <kbd>T</kbd></button>
+    <button class="btn" id="perf" aria-pressed="false" title="Performance mode: lower resolution, no streaming tracers or fine effects (G)">Performance mode <kbd>G</kbd></button>
+  </div>
+  <span class="sep" aria-hidden="true"></span>
+  <div class="bar">
+    <label class="field" for="scene">Scene
+      <select id="scene">
+        <option value="forage">Foraging plate</option>
+        <option value="network">Food network</option>
+        <option value="maze">Maze</option>
+        <option value="light">Light avoidance</option>
+        <option value="salt">Salt barrier</option>
+        <option value="danger">Danger zone</option>
+        <option value="open">Empty plate</option>
+      </select>
+    </label>
+    <label class="field" for="slimeSize">Slime
+      <select id="slimeSize">
+        <option value="none">None</option>
+        <option value="small">Small</option>
+        <option value="medium" selected>Medium</option>
+        <option value="large">Large</option>
+        <option value="huge">Huge</option>
+      </select>
+    </label>
+    <label class="field" for="plateSize">Plate
+      <select id="plateSize">
+        <option value="small">Small</option>
+        <option value="medium" selected>Medium</option>
+        <option value="large">Large</option>
+        <option value="huge">Huge</option>
+      </select>
+    </label>
+    <button class="btn" id="reset" title="Rebuild the scene (R)">Reset <kbd>R</kbd></button>
+    <button class="btn" id="fit" title="Show the whole plate (F)">Fit view <kbd>F</kbd></button>
+    <button class="btn" id="helpBtn" title="Controls (H)">Controls <kbd>H</kbd></button>
+  </div>
 </header>
 
-<div class="rail" role="toolbar" aria-label="Tools">
-  <span class="group">Feed</span>
-  <button data-tool="oat" aria-pressed="true">Oat flake<kbd>1</kbd></button>
-  <button data-tool="sugar">Sugar<kbd>2</kbd></button>
-  <button data-tool="feast">Feast<kbd>3</kbd></button>
-  <button data-tool="scent">Scent<kbd>4</kbd></button>
-  <button data-tool="pipette">Nutrients<kbd>5</kbd></button>
-  <span class="sep" aria-hidden="true"></span>
-  <span class="group">Shape</span>
-  <button data-tool="wall">Wall<kbd>6</kbd></button>
-  <button data-tool="salt">Salt<kbd>7</kbd></button>
-  <button data-tool="light">Light<kbd>8</kbd></button>
-  <button data-tool="erase">Eraser<kbd>9</kbd></button>
-  <span class="sep" aria-hidden="true"></span>
-  <span class="group">Handle</span>
-  <button data-tool="poke">Poke<kbd>P</kbd></button>
-  <button data-tool="knife">Knife<kbd>K</kbd></button>
-  <button data-tool="spawn">Inoculate<kbd>I</kbd></button>
-  <label class="field" for="brush">Brush
-    <select id="brush">
-      <option value="10">Small</option>
-      <option value="18" selected>Medium</option>
-      <option value="30">Large</option>
-    </select>
-  </label>
-</div>
+<aside class="side" aria-label="Tools">
+  <section class="group"><h2>Feed</h2><div class="tools" data-group="feed"></div></section>
+  <section class="group"><h2>Terrain</h2><div class="tools" data-group="terrain"></div></section>
+  <section class="group"><h2 class="danger">Dangers</h2><div class="tools" data-group="danger"></div></section>
+  <section class="group"><h2>Slime</h2><div class="tools" data-group="slime"></div></section>
+  <section class="group">
+    <h2>Brush</h2>
+    <div class="brush">
+      <input type="range" id="brush" min="4" max="90" step="1" value="18" aria-label="Brush size">
+      <output id="brushOut" for="brush">18</output>
+      <small>Scroll over the plate to resize</small>
+    </div>
+  </section>
+  <section class="group">
+    <h2>Clear</h2>
+    <div class="clear">
+      <button class="btn" data-clear="slime">Slime</button>
+      <button class="btn" data-clear="food">Food</button>
+      <button class="btn" data-clear="terrain">Terrain</button>
+      <button class="btn" data-clear="danger">Dangers</button>
+      <button class="btn" data-clear="all" style="grid-column: 1 / -1">Everything</button>
+    </div>
+  </section>
+</aside>
 
-<div class="rail" role="toolbar" aria-label="Simulation">
-  <button id="pause">Pause<kbd>Space</kbd></button>
-  <button id="speed" title="Simulation speed ([ and ] keys)">Speed 1×</button>
-  <button id="particles" aria-pressed="true">Streaming<kbd>T</kbd></button>
-  <span class="sep" aria-hidden="true"></span>
-  <label class="field" for="slimeSize">Slime
-    <select id="slimeSize">
-      <option value="small">Small</option>
-      <option value="medium" selected>Medium</option>
-      <option value="large">Large</option>
-      <option value="huge">Huge</option>
-    </select>
-  </label>
-  <label class="field" for="plateSize">Plate
-    <select id="plateSize">
-      <option value="small">Small</option>
-      <option value="medium" selected>Medium</option>
-      <option value="large">Large</option>
-      <option value="huge">Huge</option>
-    </select>
-  </label>
-  <label class="field" for="scene">Scene
-    <select id="scene">
-      <option value="forage">Foraging plate</option>
-      <option value="network">Food network</option>
-      <option value="maze">Maze</option>
-      <option value="light">Light avoidance</option>
-      <option value="salt">Salt barrier</option>
-      <option value="open">Empty plate</option>
-    </select>
-  </label>
-  <button id="reset">Reset<kbd>R</kbd></button>
-</div>
+<main class="plate" id="plate">
+  <div class="stage" id="stage">
+    <canvas id="gl" aria-hidden="true"></canvas>
+    <canvas id="base" aria-hidden="true" hidden></canvas>
+    <canvas id="ov" aria-label="Simulated agar plate with a slime mold"></canvas>
+    <div class="badge" id="zoomTag" hidden></div>
+    <div class="badge paused-tag" id="pausedTag" hidden>Paused</div>
+    <div class="toasts" id="toasts" aria-live="polite"></div>
+  </div>
+</main>
 
-<div class="hint" id="hint" aria-live="polite"></div>
+<footer class="status">
+  <div class="readout">
+    <span><span class="pulse-dot" id="pulseDot"></span>t <b id="rTime">0</b> s</span>
+    <span>mass <b id="rMass">0</b></span>
+    <span>bodies <b id="rBodies">0</b></span>
+    <span>digested <b id="rEaten">0</b></span>
+    <span>fed<span class="meter" aria-hidden="true"><i id="rMeter"></i></span><b id="rFed">100</b> %</span>
+    <span>state <b id="rState">–</b></span>
+    <span>damage <b id="rHurt">0</b></span>
+    <span>critters <b id="rCrit">0</b></span>
+    <span>speed <b id="rSpeed">1×</b></span>
+    <span>sim <b id="rMs">0</b> ms/step <span id="rThread"></span></span>
+    <span><b id="rFps">0</b> fps <span id="rGpu"></span></span>
+  </div>
+  <div class="inspect" id="inspect"><span class="k">Hover over the plate to inspect it.</span></div>
+</footer>
 
-<div class="plate" id="plate">
-  <canvas id="c" aria-label="Simulated agar plate with a slime mold"></canvas>
-  <div class="toasts" id="toasts" aria-live="polite"></div>
-  <div class="paused-tag" id="pausedTag" hidden>Paused</div>
-</div>
-
-<div class="readout" id="readout">
-  <span><span class="pulse-dot" id="pulseDot"></span>t <b id="rTime">0</b> s</span>
-  <span>mass <b id="rMass">0</b></span>
-  <span>area <b id="rArea">0</b> cells</span>
-  <span>bodies <b id="rBodies">0</b></span>
-  <span>digested <b id="rEaten">0</b></span>
-  <span>fed<span class="meter" aria-hidden="true"><i id="rMeter"></i></span><b id="rFed">100</b> %</span>
-  <span>state <b id="rState">–</b></span>
-  <span>pulse <b id="rPeriod">2.4</b> s</span>
-  <span>speed <b id="rSpeed">1×</b></span>
-  <span>sim <b id="rMs">0</b> ms/step <span id="rThread"></span></span>
-  <span><b id="rFps">0</b> fps</span>
-</div>
-<div class="legend">
-  <span><i style="background:#f5c21b"></i>plasmodium (brightness waves = contractions)</span>
-  <span><i style="background:#ea920a"></i>veins</span>
-  <span><i style="background:#60522a"></i>slime trail (avoided)</span>
-  <span><i style="background:#dec796"></i>oat flake</span>
-  <span><i style="background:#faf7ec"></i>sugar</span>
-  <span><i style="background:#d8dce0"></i>salt</span>
-  <span><i style="background:#5d4a95"></i>light</span>
-  <span><i style="background:#7fc8d8"></i>scent</span>
-  <span><i style="background:#b0662a"></i>dormant crust</span>
+<div class="help" id="help" hidden>
+  <div class="help-card" role="dialog" aria-modal="true" aria-labelledby="helpTitle">
+    <h2 id="helpTitle">Controls</h2>
+    <dl>
+      <dt>Left mouse</dt><dd>Use the selected tool (drag for walls, salt, eraser, knife and removing slime)</dd>
+      <dt>Mouse wheel</dt><dd>Brush size</dd>
+      <dt>Ctrl + wheel, + / -</dt><dd>Zoom in and out around the cursor</dd>
+      <dt>Right or middle drag</dt><dd>Pan the view</dd>
+      <dt>F</dt><dd>Fit the whole plate</dd>
+      <dt>Space · [ ]</dt><dd>Pause · slower / faster</dd>
+      <dt>T · G · R</dt><dd>Streaming tracers · performance mode · reset the scene</dd>
+      <dt>1–9, 0</dt><dd>Oat, sugar, feast, scent, nutrients, wall, salt, light, eraser, fire</dd>
+      <dt>Q B U</dt><dd>Poison, beetle, slug</dd>
+      <dt>I K X P</dt><dd>Inoculate, knife, remove slime, poke</dd>
+    </dl>
+    <p>The slime mold cannot die by itself. Dangers hurt it and starvation shrinks it, but it stops at a floor and sleeps as a sclerotium until you feed it. Only the remove-slime tool and Clear take it away for good.</p>
+    <button class="btn" id="helpClose">Close</button>
+  </div>
 </div>
 
 <script src="slime-mold.js"></script>
 <script>
 (() => {
   'use strict';
-  // ------------------------------------------------------------------ settings
-  const PLATES = { small: [720, 480], medium: [960, 640], large: [1280, 854], huge: [1600, 1066] };
-  const SLIMES = { small: 250, medium: 600, large: 1200, huge: 2200 }; // protoplasm mass of the inoculum
-  const speeds = [1, 2, 5, 10, 25];
-  const TOOLS = ['oat', 'sugar', 'feast', 'scent', 'pipette', 'wall', 'salt', 'light', 'erase', 'poke', 'knife', 'spawn'];
-  const HINTS = {
-    oat: 'Oat flake: click to place a standard meal. It is smelled from afar, engulfed and digested into nutrients.',
-    sugar: 'Sugar: a small sweet drop, digested three times faster than oats.',
-    feast: 'Feast: a big pile of oats. Enough to make the slime grow a lot.',
-    scent: 'Scent: smells like food but feeds nothing; it fades within a minute. Lure the slime around.',
-    pipette: 'Nutrients: click on the slime to drip food straight into it. Wakes it from dormancy.',
-    wall: 'Wall: drag to draw. Protoplasm under a new wall is pushed aside.',
-    salt: 'Salt: drag to sprinkle. The slime avoids it and pulls back from it.',
-    light: 'Light: click to shine a lamp. It flees the light; strong light can tear it apart.',
-    erase: 'Eraser: drag to remove walls, salt, light, food and scents.',
-    poke: 'Poke: click to startle it. It flinches away for a few seconds.',
-    knife: 'Knife: drag to sever it. The pieces live on and crawl back together.',
-    spawn: 'Inoculate: click to add a new blob of slime (it fuses with others it touches).',
-  };
-
-  const canvas = document.getElementById('c');
-  const ctx = canvas.getContext('2d');
-  const plate = document.getElementById('plate');
   const $ = (id) => document.getElementById(id);
-  let slime, particles, worldW = 960, worldH = 640;
-  let lights = [], salts = [], saltLayer = null, saltDirty = true;
-  let tool = 'oat', paused = false, speedIdx = 0, showParticles = true;
+  const PLATES = { small: [720, 480], medium: [960, 640], large: [1280, 854], huge: [1600, 1066] };
+  const SLIMES = { none: 0, small: 250, medium: 600, large: 1200, huge: 2200 };
+  const SPEEDS = [1, 2, 5, 10, 25];
+  // tools: group, label, hotkey, icon, drag (applies continuously while dragging), cursor colour, hint
+  const TOOLS = {
+    oat:     ['feed', 'Oat flake', '1', 'oat', false, '#e8d6a8', 'A standard meal. Smelled from afar, engulfed and digested into nutrients.'],
+    sugar:   ['feed', 'Sugar', '2', 'sugar', false, '#fbf8ee', 'A small sweet drop, digested three times faster than oats.'],
+    feast:   ['feed', 'Feast', '3', 'feast', false, '#e8d6a8', 'A big pile of oats: enough to make it grow a lot.'],
+    scent:   ['feed', 'Scent lure', '4', 'scent', false, '#7fc8d8', 'Smells like food but feeds nothing; fades within a minute. Lure it around.'],
+    pipette: ['feed', 'Nutrients', '5', 'drip', false, '#ffd678', 'Drip food straight into the slime. Wakes it from dormancy.'],
+    wall:    ['terrain', 'Wall', '6', 'wall', true, '#bdb5a6', 'Drag to build. Protoplasm under a new wall is pushed aside.'],
+    salt:    ['terrain', 'Salt', '7', 'salt', true, '#e6eaee', 'Drag to sprinkle. It stings: the slime pulls back and avoids it.'],
+    light:   ['terrain', 'Light', '8', 'light', false, '#a48be6', 'A lamp. It flees the light; strong light can tear it apart.'],
+    erase:   ['terrain', 'Eraser', '9', 'erase', true, '#ece3cc', 'Drag to remove walls, salt, light, fire, food, scents and critters.'],
+    fire:    ['danger', 'Fire', '0', 'fire', false, '#ff8a3c', 'Burns protoplasm and food. The slime flees the heat.'],
+    poison:  ['danger', 'Poison', 'Q', 'poison', false, '#9bc34a', 'A spill that spreads, burns protoplasm and slowly breaks down.'],
+    beetle:  ['danger', 'Beetle', 'B', 'beetle', false, '#d9a066', 'A fast slime-mold beetle: hunts the thickest slime and grazes it.'],
+    slug:    ['danger', 'Slug', 'U', 'slug', false, '#c9b28f', 'A slow, hungry slug: takes big bites, then rests.'],
+    spawn:   ['slime', 'Inoculate', 'I', 'blob', false, '#f5c21b', 'Add slime. It fuses with any slime it touches.'],
+    knife:   ['slime', 'Knife', 'K', 'knife', true, '#ece3cc', 'Drag to sever it. The pieces live on and crawl back together.'],
+    remove:  ['slime', 'Remove', 'X', 'remove', true, '#e0673a', 'Drag to wipe slime away for good.'],
+    poke:    ['slime', 'Poke', 'P', 'poke', false, '#ece3cc', 'Startle it: it flinches away for a few seconds.'],
+  };
+  const FORCE_CPU = !!window.SLIME_FORCE_CPU;
 
-  // layout randomness for the scenes and decorations (kept separate from the simulation's RNG)
+  // ------------------------------------------------------------------ canvases & renderers
+  const stage = $('stage'), glCanvas = $('gl'), baseCanvas = $('base'), ov = $('ov'), octx = ov.getContext('2d');
+  let glr = FORCE_CPU ? null : SlimeMold.createRenderer(glCanvas);
+  let bctx = null, cpuOff = null, cpuCtx = null, cpuImg = null, toxCanvas = null;
+  function useCpu() { glr = null; glCanvas.hidden = true; baseCanvas.hidden = false; bctx = baseCanvas.getContext('2d'); }
+  if (!glr) useCpu();
+
+  // ------------------------------------------------------------------ state
+  let slime = null, particles = null, worldW = 960, worldH = 640;
+  let view = { x: 0, y: 0, w: 960, h: 640 };
+  let tool = 'oat', brush = 18, speedIdx = 0, paused = false, perf = false, showParticles = true;
+  let hover = null, dragging = false, last = null, panning = null;
+  const drips = [];
+  const hash = (a, b) => { let h = Math.imul(a ^ 0x9e3779b9, 0x85ebca6b) ^ Math.imul(b + 0x632be5ab, 0xc2b2ae35); h ^= h >>> 15; h = Math.imul(h, 0x2c1b3c6d); h ^= h >>> 12; return (h >>> 0) / 4294967296; };
   function rng(seed) {
     let a = seed >>> 0;
     return () => { a = (a + 0x6d2b79f5) >>> 0; let t = a; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
   }
-  let deco = rng(12345);
-  const brushR = () => +$('brush').value;
-  const inoculumMass = () => SLIMES[$('slimeSize').value] || 600;
   const radiusFor = (mass) => Math.sqrt(mass / (1.3 * Math.PI)) * 4; // spawn's default density
 
   // ------------------------------------------------------------------ scenes
@@ -225,56 +316,62 @@
     [worldW, worldH] = PLATES[$('plateSize').value] || PLATES.medium;
     // The simulation runs in a Web Worker when the browser allows it (a whole core for the
     // sub-steps, drawing in parallel) and on this thread otherwise - same results either way.
-    // The maze needs a longer-range smell so the food can be detected around the baffles.
     slime = SlimeMold.threaded({ width: worldW, height: worldH, seed, attractRange: scene === 'maze' ? 100 : 40 });
-    lights = []; salts = []; saltDirty = true;
     const r = rng(seed ^ 0x9e3779b9);
-    deco = rng(seed ^ 0x51ed27);
-    const W = worldW, H = worldH, mass = inoculumMass(), rad = radiusFor(mass);
-    const spots = (n, avoidX, avoidY, minD) => {
+    const W = worldW, H = worldH, mass = SLIMES[$('slimeSize').value] || 0, rad = radiusFor(Math.max(mass, 250));
+    const inoc = (x, y, rr) => { if (mass > 0) slime.spawn(x, y, { radius: rr || rad, mass }); };
+    const spots = (n, ax, ay, minD) => {
       const out = [];
       for (let tries = 0; out.length < n && tries < 400; tries++) {
         const x = 50 + r() * (W - 100), y = 50 + r() * (H - 100);
-        if (Math.hypot(x - avoidX, y - avoidY) < minD) continue;
-        if (out.some(([a, b]) => Math.hypot(a - x, b - y) < 110)) continue;
+        if (Math.hypot(x - ax, y - ay) < minD || out.some(([a, b]) => Math.hypot(a - x, b - y) < 110)) continue;
         out.push([x, y]);
       }
       return out;
     };
+    const salt = (x, y, rr) => slime.addRepellent(x, y, { radius: rr * 1.3, strength: 0.8, harm: 0.08, kind: 'salt' });
+    const fire = (x, y, rr) => slime.addRepellent(x, y, { radius: rr, strength: 2.5, harm: 1, kind: 'fire' });
     if (scene === 'forage') {
       const sx = Math.max(rad + 30, W * 0.16), sy = H * 0.5;
-      slime.spawn(sx, sy, { radius: rad, mass });
+      inoc(sx, sy);
       const n = Math.max(4, Math.round(5 * (W * H) / (960 * 640)));
       for (const [x, y] of spots(n, sx, sy, rad + 120)) slime.addFood(x, y, { radius: 16 });
       for (const [x, y] of spots(Math.max(1, Math.round(n / 3)), sx, sy, rad + 120)) slime.addFood(x, y, { radius: 8, amount: 1.6, kind: 'sugar' });
     } else if (scene === 'network') {
-      // flakes around the inoculum: it engulfs them all and links them into a network of hubs
       const cx = W / 2, cy = H / 2;
-      slime.spawn(cx, cy, { radius: rad, mass });
+      inoc(cx, cy);
       for (let k = 0; k < 9; k++) {
         const a = (k / 9) * Math.PI * 2 + r() * 0.4, d = rad + 55 + r() * 60;
         slime.addFood(cx + Math.cos(a) * d * 1.35, cy + Math.sin(a) * d * 0.95, { radius: 14 });
       }
     } else if (scene === 'maze') {
-      // two baffles make an S-shaped path to the food
       const t = 22, m = H * 0.0625;
       slime.addWallRect(0, 0, W, m); slime.addWallRect(0, H - m, W, m);
       slime.addWallRect(W * 0.344, m, t, H * 0.625);
       slime.addWallRect(W * 0.635, H - m - H * 0.625, t, H * 0.625);
-      slime.spawn(W * 0.16, H * 0.34, { radius: Math.min(rad, W * 0.13), mass });
+      inoc(W * 0.16, H * 0.34, Math.min(rad, W * 0.13));
       slime.addFood(W * 0.86, H * 0.73, { radius: 26, amount: 1.5 });
     } else if (scene === 'light') {
-      slime.spawn(Math.max(rad + 30, W * 0.18), H / 2, { radius: rad, mass });
-      addLight(W / 2, H / 2, Math.min(W, H) * 0.2);
+      inoc(Math.max(rad + 30, W * 0.18), H / 2);
+      slime.addRepellent(W / 2, H / 2, { radius: Math.min(W, H) * 0.2, strength: 1, kind: 'light' });
       slime.addFood(W * 0.85, H / 2, { radius: 20 });
     } else if (scene === 'salt') {
-      // a salt line with one gap between the slime and a feast
-      slime.spawn(Math.max(rad + 30, W * 0.18), H / 2, { radius: rad, mass });
+      inoc(Math.max(rad + 30, W * 0.18), H / 2);
       const x = W * 0.5, gap = H * 0.62;
-      for (let y = 30; y < H - 30; y += 14) if (Math.abs(y - gap) > 46) addSalt(x + (r() - 0.5) * 10, y, 16);
+      for (let y = 30; y < H - 30; y += 14) if (Math.abs(y - gap) > 46) salt(x + (r() - 0.5) * 10, y, 16);
       slime.addFood(W * 0.82, H * 0.4, { radius: 30, amount: 1.3 });
+    } else if (scene === 'danger') {
+      // food guarded by fire, a poison spill and a beetle
+      inoc(Math.max(rad + 30, W * 0.17), H * 0.5);
+      slime.addFood(W * 0.8, H * 0.28, { radius: 24, amount: 1.4 });
+      slime.addFood(W * 0.82, H * 0.74, { radius: 24, amount: 1.4 });
+      slime.addFood(W * 0.55, H * 0.5, { radius: 10, amount: 1.6, kind: 'sugar' });
+      fire(W * 0.62, H * 0.3, 46);
+      slime.addPoison(W * 0.66, H * 0.74, { amount: 3, radius: 46 });
+      for (let x = W * 0.38; x < W * 0.5; x += 14) salt(x, H * 0.2 + (r() - 0.5) * 8, 14);
+      slime.addCritter(W * 0.7, H * 0.52, { kind: 'beetle' });
     } else {
-      slime.spawn(W / 2, H / 2, { radius: rad, mass });
+      inoc(W / 2, H / 2);
     }
     slime.on('foodReached', (e) => toast(e.kind === 'sugar' ? 'Found a sugar drop' : 'Found food'));
     slime.on('foodEaten', (e) => toast(e.kind === 'sugar' ? 'Sugar drop digested' : 'Finished digesting a flake'));
@@ -282,272 +379,454 @@
       if (e.reason === 'split') toast(`Split into ${e.count} pieces`);
       else if (e.reason === 'fused') toast(e.count === 1 ? 'The pieces fused into one' : `Pieces fused (${e.count} left)`);
     });
-    slime.on('dormant', () => toast('Starving, it formed a dormant sclerotium. Feed it or drip nutrients to wake it.'));
+    slime.on('dormant', () => toast('Starving: it formed a dormant sclerotium. Feed it or drip nutrients to wake it.', true));
     slime.on('awake', () => toast('It woke up'));
-    particles = new SlimeMold.StreamParticles(slime, { count: 900 });
+    slime.on('extinct', () => toast('The plate is empty. Inoculate a new slime (I).'));
+    particles = new SlimeMold.StreamParticles(slime, { count: 1400, size: 1.1 });
     if (scene === 'maze' && speedIdx === 0) setSpeed(1); // the maze takes a few minutes at 1x
-    slime.params.timeScale = speeds[speedIdx];
+    slime.params.timeScale = SPEEDS[speedIdx];
+    fitView();
     resize();
   }
 
-  function addLight(x, y, radius) {
-    const id = slime.addRepellent(x, y, { radius, strength: 1 });
-    lights.push({ id, x, y, radius });
+  // ------------------------------------------------------------------ view (zoom / pan)
+  function clampView() {
+    view.w = Math.min(worldW, Math.max(worldW / 10, view.w)); view.h = view.w * worldH / worldW;
+    view.x = Math.min(worldW - view.w, Math.max(0, view.x)); view.y = Math.min(worldH - view.h, Math.max(0, view.y));
+    const z = worldW / view.w;
+    $('zoomTag').hidden = z < 1.05;
+    $('zoomTag').textContent = `${z.toFixed(1)}× zoom · F to fit`;
   }
-  function addSalt(x, y, radius) {
-    const id = slime.addRepellent(x, y, { radius: radius * 1.3, strength: 0.8 });
-    const specks = [];
-    for (let k = 0; k < Math.round(radius * 1.6); k++) {
-      const a = deco() * Math.PI * 2, d = Math.sqrt(deco()) * radius;
-      specks.push([Math.cos(a) * d, Math.sin(a) * d, 1 + deco() * 2.2, 0.5 + deco() * 0.5]);
-    }
-    salts.push({ id, x, y, radius, specks });
-    saltDirty = true;
+  function fitView() { view = { x: 0, y: 0, w: worldW, h: worldH }; clampView(); }
+  function zoomAt(fx, fy, factor) { // fx, fy: 0..1 position on the plate
+    const wx = view.x + fx * view.w, wy = view.y + fy * view.h;
+    view.w /= factor; view.h = view.w * worldH / worldW;
+    view.x = wx - fx * view.w; view.y = wy - fy * view.h;
+    clampView();
   }
 
-  // ------------------------------------------------------------------ canvas sizing
+  // ------------------------------------------------------------------ sizing
   let dpr = 1;
   function resize() {
-    const box = plate.getBoundingClientRect();
+    const box = $('plate').getBoundingClientRect();
     const s = Math.max(0.1, Math.min(box.width / worldW, box.height / worldH));
-    dpr = Math.min(2, window.devicePixelRatio || 1);
     const cssW = Math.floor(worldW * s), cssH = Math.floor(worldH * s);
-    canvas.style.width = cssW + 'px'; canvas.style.height = cssH + 'px';
-    canvas.width = Math.floor(cssW * dpr); canvas.height = Math.floor(cssH * dpr);
-    saltDirty = true;
+    stage.style.width = cssW + 'px'; stage.style.height = cssH + 'px';
+    dpr = Math.min(2, window.devicePixelRatio || 1);
+    const sc = perf ? 0.6 : dpr; // performance mode renders fewer pixels
+    for (const c of [glCanvas, baseCanvas]) { c.width = Math.max(1, Math.floor(cssW * sc)); c.height = Math.max(1, Math.floor(cssH * sc)); }
+    const so = perf ? 1 : dpr;
+    ov.width = Math.floor(cssW * so); ov.height = Math.floor(cssH * so);
   }
   window.addEventListener('resize', resize);
 
   // ------------------------------------------------------------------ input
   function toWorld(ev) {
-    const rect = canvas.getBoundingClientRect();
-    return { x: ((ev.clientX - rect.left) / rect.width) * worldW, y: ((ev.clientY - rect.top) / rect.height) * worldH };
+    const r = ov.getBoundingClientRect();
+    const fx = (ev.clientX - r.left) / r.width, fy = (ev.clientY - r.top) / r.height;
+    return { x: view.x + fx * view.w, y: view.y + fy * view.h, fx, fy };
   }
-  let dragging = false, last = null, hover = null;
-  canvas.addEventListener('pointerdown', (ev) => {
-    canvas.setPointerCapture(ev.pointerId);
-    dragging = true; const p = toWorld(ev); last = p; hover = p;
+  ov.addEventListener('contextmenu', (ev) => ev.preventDefault());
+  ov.addEventListener('pointerdown', (ev) => {
+    ov.setPointerCapture(ev.pointerId);
+    const p = toWorld(ev); hover = p;
+    if (ev.button === 1 || ev.button === 2) { panning = { x: ev.clientX, y: ev.clientY, vx: view.x, vy: view.y }; ev.preventDefault(); return; }
+    dragging = true; last = p;
     applyTool(p, p, true);
   });
-  canvas.addEventListener('pointermove', (ev) => {
+  ov.addEventListener('pointermove', (ev) => {
     const p = toWorld(ev); hover = p;
-    if (!dragging) return;
-    if (Math.hypot(p.x - last.x, p.y - last.y) < Math.max(5, brushR() * 0.45)) return;
+    if (panning) {
+      const r = ov.getBoundingClientRect();
+      view.x = panning.vx - (ev.clientX - panning.x) / r.width * view.w;
+      view.y = panning.vy - (ev.clientY - panning.y) / r.height * view.h;
+      clampView(); return;
+    }
+    if (!dragging || !TOOLS[tool][4]) return;
+    if (Math.hypot(p.x - last.x, p.y - last.y) < Math.max(3, brush * 0.35)) return;
     applyTool(last, p, false); last = p;
   });
-  const endDrag = () => { dragging = false; last = null; };
-  canvas.addEventListener('pointerup', endDrag);
-  canvas.addEventListener('pointercancel', endDrag);
-  canvas.addEventListener('pointerleave', () => { hover = null; });
+  const endDrag = () => { dragging = false; last = null; panning = null; };
+  ov.addEventListener('pointerup', endDrag);
+  ov.addEventListener('pointercancel', endDrag);
+  ov.addEventListener('pointerleave', () => { hover = null; });
+  ov.addEventListener('wheel', (ev) => {
+    ev.preventDefault();
+    const dir = ev.deltaY < 0 ? 1 : -1;
+    if (ev.ctrlKey || ev.metaKey) { const p = toWorld(ev); zoomAt(p.fx, p.fy, dir > 0 ? 1.2 : 1 / 1.2); }
+    else setBrush(brush * (dir > 0 ? 1.12 : 1 / 1.12));
+  }, { passive: false });
 
-  // radius of the active tool, for the cursor ring
+  function setBrush(b) {
+    brush = Math.round(Math.min(90, Math.max(4, b)));
+    $('brush').value = brush; $('brushOut').textContent = brush;
+  }
+  $('brush').addEventListener('input', () => setBrush(+$('brush').value));
+
+  // size of the active tool in world units (the cursor ring shows it)
   function toolRadius() {
-    const b = brushR();
     switch (tool) {
-      case 'oat': return 16; case 'sugar': return 8; case 'feast': return 34; case 'scent': return 24;
-      case 'pipette': return 26; case 'wall': return b / 2; case 'salt': return b; case 'light': return b * 3.8;
-      case 'erase': return b * 1.4; case 'poke': return 40; case 'knife': return Math.max(3, b * 0.35);
-      case 'spawn': return radiusFor(inoculumMass() * 0.4);
+      case 'oat': return brush * 0.9; case 'sugar': return Math.max(5, brush * 0.5); case 'feast': return brush * 1.9;
+      case 'scent': return brush * 1.3; case 'pipette': return brush * 1.4; case 'wall': return brush * 0.4;
+      case 'salt': return brush; case 'light': return brush * 3.2; case 'erase': return brush * 1.2;
+      case 'fire': return brush * 1.6; case 'poison': return brush * 1.5; case 'beetle': return 12; case 'slug': return 18;
+      case 'spawn': return brush * 1.4; case 'knife': return Math.max(3, brush * 0.3); case 'remove': return brush;
+      case 'poke': return brush * 2;
     }
-    return 10;
+    return brush;
   }
 
   function erase(p) {
-    const rr = brushR() * 1.4;
+    const rr = brush * 1.2;
     slime.removeWallCircle(p.x, p.y, rr);
     for (const f of slime.getFoods()) if (Math.hypot(f.x - p.x, f.y - p.y) < rr + f.radius * 0.5) slime.removeFood(f.id);
     for (const sc of slime.getScents()) if (Math.hypot(sc.x - p.x, sc.y - p.y) < rr + 10) slime.removeScent(sc.id);
-    const keepS = [];
-    for (const s of salts) { if (Math.hypot(s.x - p.x, s.y - p.y) < rr + s.radius * 0.5) { slime.removeRepellent(s.id); saltDirty = true; } else keepS.push(s); }
-    salts = keepS;
-    const keepL = [];
-    for (const L of lights) { if (Math.hypot(L.x - p.x, L.y - p.y) < rr + 20) slime.removeRepellent(L.id); else keepL.push(L); }
-    lights = keepL;
+    for (const z of slime.getRepellents()) if (Math.hypot(z.x - p.x, z.y - p.y) < rr + Math.min(z.radius, 30) * 0.6) slime.removeRepellent(z.id);
+    for (const c of slime.getCritters()) if (Math.hypot(c.x - p.x, c.y - p.y) < rr + 14) slime.removeCritter(c.id);
   }
 
   function applyTool(a, b, first) {
-    const br = brushR();
+    const rr = toolRadius();
     switch (tool) {
-      case 'oat': if (first) slime.addFood(b.x, b.y, { radius: 16 }); break;
-      case 'sugar': if (first) slime.addFood(b.x, b.y, { radius: 8, amount: 1.6, kind: 'sugar' }); break;
-      case 'feast': if (first) slime.addFood(b.x, b.y, { radius: 34, amount: 1.3 }); break;
-      case 'scent': if (first) slime.addScent(b.x, b.y, { radius: 24, strength: 3 }); break;
+      case 'oat': if (first) slime.addFood(b.x, b.y, { radius: rr }); break;
+      case 'sugar': if (first) slime.addFood(b.x, b.y, { radius: rr, amount: 1.6, kind: 'sugar' }); break;
+      case 'feast': if (first) slime.addFood(b.x, b.y, { radius: rr, amount: 1.3 }); break;
+      case 'scent': if (first) slime.addScent(b.x, b.y, { radius: rr, strength: 3 }); break;
       case 'pipette':
-        if (first) {
-          if (slime.isOccupied(b.x, b.y) || slime.thicknessAt(b.x, b.y) > 0.05) { slime.feedAt(b.x, b.y, 40, 26); drips.push({ x: b.x, y: b.y, t: 0 }); }
-          else toast('Drip the nutrients onto the slime itself');
-        }
+        if (!first) break;
+        if (slime.thicknessAt(b.x, b.y) > 0.03) { slime.feedAt(b.x, b.y, 40 * Math.max(1, (brush / 18) ** 2), rr); drips.push({ x: b.x, y: b.y, t: 0 }); }
+        else toast('Drip the nutrients onto the slime itself');
         break;
-      case 'wall': slime.addWallLine(a.x, a.y, b.x, b.y, br); break;
-      case 'salt': addSalt(b.x, b.y, br); break;
-      case 'light': if (first) addLight(b.x, b.y, br * 3.8); break;
+      case 'wall': slime.addWallLine(a.x, a.y, b.x, b.y, brush * 0.8); break;
+      case 'salt': slime.addRepellent(b.x, b.y, { radius: rr * 1.3, strength: 0.8, harm: 0.08, kind: 'salt' }); break;
+      case 'light': if (first) slime.addRepellent(b.x, b.y, { radius: rr, strength: 1, kind: 'light' }); break;
       case 'erase': erase(b); break;
-      case 'poke': if (first) slime.poke(b.x, b.y, { radius: 40, strength: 2 }); break;
-      case 'knife': slime.cutLine(a.x, a.y, b.x, b.y, Math.max(6, br * 0.7)); break;
-      case 'spawn': if (first) { const m = inoculumMass() * 0.4; slime.spawn(b.x, b.y, { radius: radiusFor(m), mass: m }); } break;
+      case 'fire':
+        if (!first) break;
+        slime.addRepellent(b.x, b.y, { radius: rr, strength: 2.5, harm: 1, kind: 'fire' });
+        for (const f of slime.getFoods()) if (Math.hypot(f.x - b.x, f.y - b.y) < rr) slime.removeFood(f.id); // food burns
+        break;
+      case 'poison': if (first) slime.addPoison(b.x, b.y, { amount: 3, radius: rr }); break;
+      case 'beetle': if (first) slime.addCritter(b.x, b.y, { kind: 'beetle' }); break;
+      case 'slug': if (first) slime.addCritter(b.x, b.y, { kind: 'slug' }); break;
+      case 'spawn': if (first) slime.spawn(b.x, b.y, { radius: rr }); break;
+      case 'knife': slime.cutLine(a.x, a.y, b.x, b.y, Math.max(6, brush * 0.6)); break;
+      case 'remove': slime.removeSlime(b.x, b.y, rr); break;
+      case 'poke': if (first) slime.poke(b.x, b.y, { radius: rr, strength: 2 }); break;
     }
   }
-  const drips = [];
 
+  // ------------------------------------------------------------------ controls
+  for (const [id, t] of Object.entries(TOOLS)) {
+    const b = document.createElement('button');
+    b.className = 'tool' + (t[0] === 'danger' ? ' danger' : '');
+    b.dataset.tool = id; b.setAttribute('aria-pressed', 'false');
+    b.title = `${t[1]} (${t[2]}): ${t[6]}`;
+    b.innerHTML = `<svg aria-hidden="true"><use href="#i-${t[3]}"/></svg><span>${t[1]}</span><kbd>${t[2]}</kbd>`;
+    b.addEventListener('click', () => setTool(id));
+    document.querySelector(`.tools[data-group="${t[0]}"]`).appendChild(b);
+  }
   function setTool(t) {
     tool = t;
-    for (const btn of document.querySelectorAll('[data-tool]')) btn.setAttribute('aria-pressed', String(btn.dataset.tool === t));
-    $('hint').textContent = HINTS[t] || '';
+    for (const b of document.querySelectorAll('.tool')) b.setAttribute('aria-pressed', String(b.dataset.tool === t));
+    setInspectHint();
   }
-  for (const btn of document.querySelectorAll('[data-tool]')) btn.addEventListener('click', () => setTool(btn.dataset.tool));
+  function setInspectHint() { if (!hover) $('inspect').innerHTML = `<span class="k">${TOOLS[tool][1]}:</span> ${TOOLS[tool][6]}`; }
+
+  const segs = $('speeds');
+  SPEEDS.forEach((s, k) => {
+    const b = document.createElement('button');
+    b.textContent = s + '×'; b.title = `Run at ${s}× speed`;
+    b.addEventListener('click', () => setSpeed(k));
+    segs.appendChild(b);
+  });
+  function setSpeed(idx) {
+    speedIdx = idx;
+    if (slime) slime.params.timeScale = SPEEDS[idx];
+    [...segs.children].forEach((b, k) => b.setAttribute('aria-pressed', String(k === idx)));
+  }
   const pauseBtn = $('pause'), pausedTag = $('pausedTag');
-  function togglePause() { paused = !paused; pauseBtn.firstChild.textContent = paused ? 'Resume' : 'Pause'; pausedTag.hidden = !paused; }
+  function togglePause() { paused = !paused; pauseBtn.firstChild.textContent = paused ? 'Resume ' : 'Pause '; pausedTag.hidden = !paused; }
   pauseBtn.addEventListener('click', togglePause);
-  const speedBtn = $('speed');
-  function setSpeed(idx) { speedIdx = idx; if (slime) slime.params.timeScale = speeds[idx]; speedBtn.textContent = `Speed ${speeds[idx]}×`; }
-  speedBtn.addEventListener('click', () => setSpeed((speedIdx + 1) % speeds.length));
-  const partBtn = $('particles');
-  function toggleParticles() { showParticles = !showParticles; partBtn.setAttribute('aria-pressed', String(showParticles)); }
-  partBtn.addEventListener('click', toggleParticles);
-  const sceneSel = $('scene');
-  for (const id of ['scene', 'slimeSize', 'plateSize']) $(id).addEventListener('change', () => build(sceneSel.value));
-  $('reset').addEventListener('click', () => build(sceneSel.value));
+  function toggleParticles() { showParticles = !showParticles; $('particles').setAttribute('aria-pressed', String(showParticles)); }
+  $('particles').addEventListener('click', toggleParticles);
+  function togglePerf() { perf = !perf; $('perf').setAttribute('aria-pressed', String(perf)); resize(); toast(perf ? 'Performance mode: lower resolution, fewer effects' : 'Full quality'); }
+  $('perf').addEventListener('click', togglePerf);
+  for (const id of ['scene', 'slimeSize', 'plateSize']) $(id).addEventListener('change', () => build($('scene').value));
+  $('reset').addEventListener('click', () => build($('scene').value));
+  $('fit').addEventListener('click', fitView);
+  const help = $('help');
+  $('helpBtn').addEventListener('click', () => { help.hidden = false; $('helpClose').focus(); });
+  $('helpClose').addEventListener('click', () => { help.hidden = true; });
+  help.addEventListener('click', (ev) => { if (ev.target === help) help.hidden = true; });
+
+  for (const b of document.querySelectorAll('[data-clear]')) b.addEventListener('click', () => {
+    const what = b.dataset.clear;
+    const zones = (kinds) => { for (const z of slime.getRepellents()) if (kinds.includes(z.kind)) slime.removeRepellent(z.id); };
+    if (what === 'slime' || what === 'all') slime.clearSlime();
+    if (what === 'food' || what === 'all') { slime.clearFood(); slime.clearScents(); }
+    if (what === 'terrain' || what === 'all') { slime.clearWalls(); zones(['salt', 'light', null]); }
+    if (what === 'danger' || what === 'all') { zones(['fire']); slime.clearPoison(); slime.clearCritters(); }
+    toast(`Cleared ${what === 'all' ? 'the plate' : what}`);
+  });
+
   window.addEventListener('keydown', (ev) => {
-    if (ev.target.tagName === 'SELECT' || ev.ctrlKey || ev.metaKey || ev.altKey) return;
+    if (ev.key === 'Escape') { help.hidden = true; return; }
+    if (ev.target.tagName === 'SELECT' || ev.target.tagName === 'INPUT' || ev.ctrlKey || ev.metaKey || ev.altKey) return;
     const k = ev.key.toLowerCase();
-    if (ev.key >= '1' && ev.key <= '9') setTool(TOOLS[+ev.key - 1]);
-    else if (k === 'p') setTool('poke');
-    else if (k === 'k') setTool('knife');
-    else if (k === 'i') setTool('spawn');
+    const byKey = Object.keys(TOOLS).find((id) => TOOLS[id][2].toLowerCase() === k);
+    if (byKey) setTool(byKey);
     else if (ev.key === ' ') { ev.preventDefault(); togglePause(); }
-    else if (k === 'r') build(sceneSel.value);
+    else if (k === 'r') build($('scene').value);
     else if (k === 't') toggleParticles();
-    else if (ev.key === ']') setSpeed(Math.min(speeds.length - 1, speedIdx + 1));
+    else if (k === 'g') togglePerf();
+    else if (k === 'f') fitView();
+    else if (k === 'h' || ev.key === '?') help.hidden = !help.hidden;
+    else if (ev.key === '+' || ev.key === '=') zoomAt(hover ? hover.fx : 0.5, hover ? hover.fy : 0.5, 1.25);
+    else if (ev.key === '-' || ev.key === '_') zoomAt(hover ? hover.fx : 0.5, hover ? hover.fy : 0.5, 1 / 1.25);
+    else if (ev.key === ']') setSpeed(Math.min(SPEEDS.length - 1, speedIdx + 1));
     else if (ev.key === '[') setSpeed(Math.max(0, speedIdx - 1));
   });
 
   // ------------------------------------------------------------------ toasts
-  const toasts = $('toasts');
-  function toast(msg) {
-    if (!msg) return;
-    const el = document.createElement('div'); el.className = 'toast'; el.textContent = msg;
-    toasts.appendChild(el);
-    setTimeout(() => { el.style.opacity = '0'; }, 3200);
-    setTimeout(() => el.remove(), 3900);
-    while (toasts.children.length > 4) toasts.firstChild.remove();
+  let lastToast = '', lastToastT = 0;
+  function toast(msg, warn) {
+    const t = performance.now();
+    if (!msg || (msg === lastToast && t - lastToastT < 4000)) return;
+    lastToast = msg; lastToastT = t;
+    const el = document.createElement('div'); el.className = 'toast' + (warn ? ' warn' : ''); el.textContent = msg;
+    const box = $('toasts'); box.appendChild(el);
+    setTimeout(() => { el.style.opacity = '0'; }, 3400);
+    setTimeout(() => el.remove(), 4100);
+    while (box.children.length > 4) box.firstChild.remove();
   }
 
-  // ------------------------------------------------------------------ overlays
-  function drawSalt(s) {
-    if (saltDirty || !saltLayer || saltLayer.width !== canvas.width || saltLayer.height !== canvas.height) {
-      saltLayer = saltLayer || document.createElement('canvas');
-      saltLayer.width = canvas.width; saltLayer.height = canvas.height;
-      const c2 = saltLayer.getContext('2d');
-      c2.clearRect(0, 0, saltLayer.width, saltLayer.height);
-      for (const d of salts) {
-        const g = c2.createRadialGradient(d.x * s, d.y * s, 0, d.x * s, d.y * s, d.radius * 1.3 * s);
-        g.addColorStop(0, 'rgba(225, 230, 235, 0.13)'); g.addColorStop(1, 'rgba(225, 230, 235, 0)');
-        c2.fillStyle = g; c2.beginPath(); c2.arc(d.x * s, d.y * s, d.radius * 1.3 * s, 0, Math.PI * 2); c2.fill();
-        for (const [dx, dy, size, a] of d.specks) {
-          c2.fillStyle = `rgba(236, 240, 244, ${a.toFixed(2)})`;
-          const z = size * s * 0.9;
-          c2.fillRect((d.x + dx) * s - z / 2, (d.y + dy) * s - z / 2, z, z);
+  // ------------------------------------------------------------------ drawing
+  function cpuRender() {
+    const res = perf ? 1 : 2, w = slime.W * res, h = slime.H * res;
+    if (!cpuOff || cpuOff.width !== w || cpuOff.height !== h) {
+      cpuOff = document.createElement('canvas'); cpuOff.width = w; cpuOff.height = h;
+      cpuCtx = cpuOff.getContext('2d'); cpuImg = cpuCtx.createImageData(w, h);
+    }
+    slime.renderToImageData(cpuImg, perf ? { lacework: 0, lighting: 0.3, specular: 0, edgeNoise: 0 } : {});
+    cpuCtx.putImageData(cpuImg, 0, 0);
+    const k = res / slime.cellSize;
+    bctx.imageSmoothingEnabled = true;
+    bctx.drawImage(cpuOff, view.x * k, view.y * k, view.w * k, view.h * k, 0, 0, baseCanvas.width, baseCanvas.height);
+  }
+
+  function drawPoisonCpu(s) { // the GPU renderer stains the agar itself
+    if (!slime._toxOn) return;
+    const cw = slime.cw, ch = slime.ch, T = slime.Tx;
+    if (!toxCanvas || toxCanvas.width !== cw || toxCanvas.height !== ch) { toxCanvas = document.createElement('canvas'); toxCanvas.width = cw; toxCanvas.height = ch; }
+    const c2 = toxCanvas.getContext('2d'), img = c2.createImageData(cw, ch);
+    for (let i = 0; i < cw * ch; i++) { const a = Math.min(0.75, T[i] * 0.9); img.data[i * 4] = 124; img.data[i * 4 + 1] = 186; img.data[i * 4 + 2] = 52; img.data[i * 4 + 3] = a * 255; }
+    c2.putImageData(img, 0, 0);
+    octx.imageSmoothingEnabled = true;
+    octx.drawImage(toxCanvas, 0, 0, slime.cw * slime.cf * slime.cellSize, slime.ch * slime.cf * slime.cellSize);
+  }
+
+  function critterShadow(c, rx, ry) {
+    octx.save(); octx.translate(c.x + 1.5, c.y + 2); octx.rotate(c.angle);
+    octx.fillStyle = 'rgba(0, 0, 0, 0.35)'; octx.beginPath(); octx.ellipse(0, 0, rx, ry, 0, 0, Math.PI * 2); octx.fill();
+    octx.restore();
+  }
+  function drawBeetle(c, t) {
+    const walk = c.resting ? 0 : Math.sin(t * 22 + c.id * 1.7);
+    critterShadow(c, 11, 7.5);
+    octx.save(); octx.translate(c.x, c.y); octx.rotate(c.angle); octx.scale(1.7, 1.7);
+    octx.strokeStyle = '#1a120c'; octx.lineWidth = 0.9; octx.lineCap = 'round';
+    for (let k = -1; k <= 1; k++) for (const sd of [-1, 1]) {
+      const ph = walk * (k === 0 ? -1 : 1) * sd;
+      octx.beginPath(); octx.moveTo(k * 2.6, sd * 2.4); octx.lineTo(k * 2.6 + ph * 1.6 + k * 1.2, sd * 6.2); octx.stroke();
+    }
+    octx.beginPath(); octx.moveTo(5.8, -0.8); octx.lineTo(9.5, -3.6); octx.moveTo(5.8, 0.8); octx.lineTo(9.5, 3.6); octx.stroke();
+    const g = octx.createLinearGradient(-6, -4, 4, 4);
+    g.addColorStop(0, '#5a3a22'); g.addColorStop(0.55, '#2b1a0e'); g.addColorStop(1, '#140c06');
+    octx.fillStyle = g; octx.beginPath(); octx.ellipse(-0.6, 0, 6, 4.2, 0, 0, Math.PI * 2); octx.fill();
+    octx.fillStyle = '#1d130b'; octx.beginPath(); octx.arc(5, 0, 2.2, 0, Math.PI * 2); octx.fill();
+    octx.strokeStyle = 'rgba(0,0,0,0.6)'; octx.lineWidth = 0.6; octx.beginPath(); octx.moveTo(-6.4, 0); octx.lineTo(3.4, 0); octx.stroke();
+    octx.fillStyle = 'rgba(255, 230, 190, 0.35)'; octx.beginPath(); octx.ellipse(-1.8, -1.9, 2.6, 0.8, -0.25, 0, Math.PI * 2); octx.fill();
+    octx.restore();
+  }
+  function drawSlug(c, t) {
+    const wave = c.resting ? 0 : Math.sin(t * 4 + c.id);
+    critterShadow(c, 21, 7);
+    octx.save(); octx.translate(c.x, c.y); octx.rotate(c.angle); octx.scale(1.6, 1.6);
+    octx.fillStyle = 'rgba(200, 200, 190, 0.12)'; octx.beginPath(); octx.ellipse(-12, 0, 9, 3.6, 0, 0, Math.PI * 2); octx.fill(); // mucus sheen
+    const g = octx.createLinearGradient(0, -5, 0, 5);
+    g.addColorStop(0, '#9c8b6d'); g.addColorStop(0.5, '#7a6a50'); g.addColorStop(1, '#4f4433');
+    octx.fillStyle = g;
+    octx.beginPath();
+    octx.moveTo(-13, 0);
+    octx.bezierCurveTo(-8, -3.6 - wave * 0.4, 6, -4.8, 11, -2.6);
+    octx.quadraticCurveTo(14.5, 0, 11, 2.6);
+    octx.bezierCurveTo(6, 4.8, -8, 3.6 + wave * 0.4, -13, 0);
+    octx.fill();
+    octx.fillStyle = 'rgba(60, 48, 34, 0.55)'; octx.beginPath(); octx.ellipse(3.5, 0, 5, 3, 0, 0, Math.PI * 2); octx.fill(); // mantle
+    octx.fillStyle = 'rgba(40, 30, 20, 0.5)';
+    for (let k = 0; k < 5; k++) { octx.beginPath(); octx.arc(-8 + k * 3.2, (hash(c.id, k) - 0.5) * 3.4, 0.7, 0, Math.PI * 2); octx.fill(); }
+    octx.strokeStyle = '#6d5e46'; octx.lineWidth = 0.9; octx.lineCap = 'round';
+    octx.beginPath(); octx.moveTo(11.5, -1.2); octx.lineTo(15.5, -3.6 + wave * 0.3); octx.moveTo(11.5, 1.2); octx.lineTo(15.5, 3.6 - wave * 0.3); octx.stroke();
+    octx.fillStyle = '#2a2118'; octx.beginPath(); octx.arc(15.6, -3.6 + wave * 0.3, 0.8, 0, Math.PI * 2); octx.arc(15.6, 3.6 - wave * 0.3, 0.8, 0, Math.PI * 2); octx.fill();
+    octx.restore();
+  }
+
+  function drawOverlays(dt) {
+    const s = ov.width / view.w, t = performance.now() / 1000;
+    octx.setTransform(1, 0, 0, 1, 0, 0);
+    octx.clearRect(0, 0, ov.width, ov.height);
+    octx.setTransform(s, 0, 0, s, -view.x * s, -view.y * s); // draw in world units from here on
+    if (!glr) drawPoisonCpu(s);
+    for (const z of slime.getRepellents()) {
+      if (z.kind === 'light') {
+        const g = octx.createRadialGradient(z.x, z.y, 0, z.x, z.y, z.radius);
+        g.addColorStop(0, 'rgba(150, 122, 232, 0.32)'); g.addColorStop(0.7, 'rgba(132, 104, 214, 0.12)'); g.addColorStop(1, 'rgba(132, 104, 214, 0)');
+        octx.fillStyle = g; octx.beginPath(); octx.arc(z.x, z.y, z.radius, 0, Math.PI * 2); octx.fill();
+      } else if (z.kind === 'salt') {
+        const rr = z.radius / 1.3;
+        if (!perf) {
+          const n = Math.round(rr * 1.4);
+          for (let k = 0; k < n; k++) {
+            const a = hash(z.id, k) * Math.PI * 2, d = Math.sqrt(hash(z.id, k + 999)) * rr, sz = 0.8 + 1.8 * hash(z.id, k + 77);
+            octx.fillStyle = `rgba(236, 240, 244, ${(0.45 + 0.5 * hash(z.id, k + 5)).toFixed(2)})`;
+            octx.fillRect(z.x + Math.cos(a) * d - sz / 2, z.y + Math.sin(a) * d - sz / 2, sz, sz);
+          }
+        } else { octx.fillStyle = 'rgba(225, 230, 235, 0.25)'; octx.beginPath(); octx.arc(z.x, z.y, rr * 0.8, 0, Math.PI * 2); octx.fill(); }
+      } else if (z.kind === 'fire') {
+        if (!glr) {
+          const g0 = octx.createRadialGradient(z.x, z.y, 0, z.x, z.y, z.radius);
+          g0.addColorStop(0, 'rgba(40, 18, 8, 0.75)'); g0.addColorStop(0.75, 'rgba(70, 28, 10, 0.55)'); g0.addColorStop(1, 'rgba(70, 28, 10, 0)');
+          octx.fillStyle = g0; octx.beginPath(); octx.arc(z.x, z.y, z.radius, 0, Math.PI * 2); octx.fill();
         }
+        octx.globalCompositeOperation = 'lighter';
+        const n = perf ? 3 : 14;
+        for (let k = 0; k < n; k++) {
+          const a = hash(z.id, k) * Math.PI * 2, d = Math.sqrt(hash(z.id, k + 300)) * z.radius * 0.75;
+          const fl = 0.55 + 0.45 * Math.sin(t * (5 + (k % 4)) + k * 1.9), rise = (t * (0.6 + hash(z.id, k + 40)) + hash(z.id, k + 9)) % 1;
+          const fx = z.x + Math.cos(a) * d, fy = z.y + Math.sin(a) * d - rise * z.radius * 0.35, fr = z.radius * (0.22 + 0.18 * fl) * (1 - 0.5 * rise);
+          const g = octx.createRadialGradient(fx, fy, 0, fx, fy, fr);
+          g.addColorStop(0, `rgba(255, 220, 120, ${(0.55 * fl * (1 - rise)).toFixed(3)})`); g.addColorStop(0.4, `rgba(255, 120, 30, ${(0.35 * fl * (1 - rise)).toFixed(3)})`); g.addColorStop(1, 'rgba(255, 60, 0, 0)');
+          octx.fillStyle = g; octx.beginPath(); octx.arc(fx, fy, fr, 0, Math.PI * 2); octx.fill();
+        }
+        octx.globalCompositeOperation = 'source-over';
       }
-      saltDirty = false;
     }
-    ctx.drawImage(saltLayer, 0, 0);
-  }
-
-  function drawOverlays(s, dt) {
-    // light zones: violet wash
-    for (const L of lights) {
-      const g = ctx.createRadialGradient(L.x * s, L.y * s, 0, L.x * s, L.y * s, L.radius * s);
-      g.addColorStop(0, 'rgba(132, 104, 214, 0.3)'); g.addColorStop(0.7, 'rgba(132, 104, 214, 0.12)'); g.addColorStop(1, 'rgba(132, 104, 214, 0)');
-      ctx.fillStyle = g; ctx.beginPath(); ctx.arc(L.x * s, L.y * s, L.radius * s, 0, Math.PI * 2); ctx.fill();
-    }
-    if (salts.length) drawSalt(s);
-    // scent lures: soft rings that fade with the scent
-    const now = performance.now() / 1000;
     for (const sc of slime.getScents()) {
       const f = Math.max(0, Math.min(1, sc.fraction));
-      for (let k = 0; k < 3; k++) {
-        const ph = (now * 0.5 + k / 3) % 1;
-        ctx.strokeStyle = `rgba(127, 200, 216, ${(0.45 * f * (1 - ph)).toFixed(3)})`;
-        ctx.lineWidth = 1.5 * dpr;
-        ctx.beginPath(); ctx.arc(sc.x * s, sc.y * s, (6 + ph * sc.radius * 1.6) * s, 0, Math.PI * 2); ctx.stroke();
+      for (let k = 0; k < (perf ? 1 : 3); k++) {
+        const ph = (t * 0.5 + k / 3) % 1;
+        octx.strokeStyle = `rgba(127, 200, 216, ${(0.45 * f * (1 - ph)).toFixed(3)})`; octx.lineWidth = 1.4 / s * dpr;
+        octx.beginPath(); octx.arc(sc.x, sc.y, 6 + ph * sc.radius * 1.6, 0, Math.PI * 2); octx.stroke();
       }
-      ctx.fillStyle = `rgba(127, 200, 216, ${(0.7 * f).toFixed(3)})`;
-      ctx.beginPath(); ctx.arc(sc.x * s, sc.y * s, 3 * s, 0, Math.PI * 2); ctx.fill();
+      octx.fillStyle = `rgba(127, 200, 216, ${(0.7 * f).toFixed(3)})`; octx.beginPath(); octx.arc(sc.x, sc.y, 3, 0, Math.PI * 2); octx.fill();
     }
-    // nutrient drips
+    for (const c of slime.getCritters()) (c.kind === 'slug' ? drawSlug : drawBeetle)(c, t);
     for (let k = drips.length - 1; k >= 0; k--) {
       const d = drips[k]; d.t += dt;
       if (d.t > 0.8) { drips.splice(k, 1); continue; }
-      ctx.strokeStyle = `rgba(255, 214, 120, ${(0.8 * (1 - d.t / 0.8)).toFixed(3)})`;
-      ctx.lineWidth = 2 * dpr;
-      ctx.beginPath(); ctx.arc(d.x * s, d.y * s, (6 + d.t * 40) * s, 0, Math.PI * 2); ctx.stroke();
+      octx.strokeStyle = `rgba(255, 214, 120, ${(0.8 * (1 - d.t / 0.8)).toFixed(3)})`; octx.lineWidth = 2 / s * dpr;
+      octx.beginPath(); octx.arc(d.x, d.y, 6 + d.t * 40, 0, Math.PI * 2); octx.stroke();
     }
-    // cursor ring for the active tool
-    if (hover) {
-      ctx.strokeStyle = 'rgba(236, 227, 204, 0.55)'; ctx.lineWidth = 1 * dpr;
-      ctx.setLineDash([4 * dpr, 4 * dpr]);
-      ctx.beginPath(); ctx.arc(hover.x * s, hover.y * s, Math.max(2, toolRadius() * s), 0, Math.PI * 2); ctx.stroke();
-      ctx.setLineDash([]);
+    // streaming tracers (only meaningful at low speed: the flow reverses every half pulse)
+    if (showParticles && !perf && SPEEDS[speedIdx] <= 5) {
+      octx.setTransform(1, 0, 0, 1, 0, 0);
+      octx.globalCompositeOperation = 'lighter';
+      particles.draw(octx, { scale: s, offsetX: -view.x * s, offsetY: -view.y * s, color: 'rgba(255, 236, 190, 0.22)' });
+      octx.globalCompositeOperation = 'source-over';
+      octx.setTransform(s, 0, 0, s, -view.x * s, -view.y * s);
     }
+    // cursor ring
+    if (hover && !panning) {
+      const col = TOOLS[tool][5];
+      octx.strokeStyle = col; octx.globalAlpha = 0.85; octx.lineWidth = 1.3 / s * dpr;
+      octx.setLineDash([5 / s * dpr, 4 / s * dpr]);
+      octx.beginPath(); octx.arc(hover.x, hover.y, Math.max(2 / s, toolRadius()), 0, Math.PI * 2); octx.stroke();
+      octx.setLineDash([]);
+      octx.beginPath(); octx.arc(hover.x, hover.y, 1.4 / s * dpr, 0, Math.PI * 2); octx.fillStyle = col; octx.fill();
+      octx.globalAlpha = 1;
+    }
+  }
+
+  // ------------------------------------------------------------------ inspector
+  function inspect() {
+    if (!hover) { setInspectHint(); return; }
+    const p = hover, parts = [];
+    const fmt = (k, v) => `<span class="k">${k}</span> ${v}`;
+    if (slime.isWall(p.x, p.y)) parts.push('wall');
+    const i = slime._cellAt(p.x, p.y);
+    if (i >= 0 && slime.occ[i]) {
+      const v = slime.V[i], q = slime.nut[i] / (slime.params.nutrientReserve * Math.max(v, 0.05));
+      parts.push(fmt('slime', slime.dorm[i] > 0.5 ? 'dormant crust' : slime.C[i] > 0.4 ? 'vein' : 'sheet'));
+      parts.push(fmt('thickness', v.toFixed(2)), fmt('vein', slime.C[i].toFixed(2)), fmt('fed', Math.round(100 * Math.min(1, q)) + '%'));
+    }
+    for (const f of slime.getFoods()) if (Math.hypot(f.x - p.x, f.y - p.y) < f.radius) { parts.push(fmt(f.kind === 'sugar' ? 'sugar' : 'oat flake', Math.round(100 * f.fraction) + '% left')); break; }
+    for (const z of slime.getRepellents()) if (Math.hypot(z.x - p.x, z.y - p.y) < z.radius * 0.8) { parts.push(z.kind || 'repellent'); break; }
+    const tox = slime.poisonAt(p.x, p.y); if (tox > 0.02) parts.push(fmt('poison', tox.toFixed(2)));
+    for (const c of slime.getCritters()) if (Math.hypot(c.x - p.x, c.y - p.y) < 20) { parts.push(fmt(c.kind, c.resting ? 'resting (full)' : 'hunting') + ` · ate ${c.eaten.toFixed(0)}`); break; }
+    if (!parts.length) parts.push(slime.slimeAt(p.x, p.y) > 0.05 ? 'agar with an old slime trail (avoided)' : 'bare agar');
+    $('inspect').innerHTML = parts.join(' · ');
   }
 
   // ------------------------------------------------------------------ main loop
   // The simulation always advances in fixed 1/30 s steps, so speed only changes how many steps run
   // per frame, never what happens. If the machine can't keep up, the plasmodium simply runs
   // slower than requested (the readout shows the achieved speed).
-  let lastT = performance.now(), fpsAcc = 0, fpsN = 0, hudT = 0, simAcc = 0, realAcc = 0, renderMs = 3;
+  let lastT = performance.now(), fpsAcc = 0, fpsN = 0, hudT = 0, simAcc = 0, realAcc = 0, renderMs = 3, frameNo = 0, slowTicks = 0, slowTipShown = false;
   function frame(now) {
     const dt = Math.min(0.1, (now - lastT) / 1000); lastT = now;
+    frameNo++;
     if (!paused) {
       const simT0 = slime.time;
-      // main-thread mode: the sim gets what is left of the frame after drawing (ignored by a worker)
-      slime.step(dt, Math.max(4, 15 - renderMs));
+      slime.step(dt, Math.max(4, 15 - renderMs)); // the budget only matters without a worker
       simAcc += slime.time - simT0; realAcc += dt;
-      if (showParticles && speeds[speedIdx] <= 5) particles.update(dt);
+      if (showParticles && !perf && SPEEDS[speedIdx] <= 5) particles.update(dt);
     }
-    const r0 = performance.now();
-    ctx.setTransform(1, 0, 0, 1, 0, 0);
-    const res = Math.max(1, Math.min(2, Math.round(canvas.width / (worldW / 4)))); // ~1 texel per screen pixel
-    slime.draw(ctx, { width: canvas.width, height: canvas.height, resolution: res });
-    const s = canvas.width / worldW;
-    drawOverlays(s, dt);
-    // streaming tracers only make sense at low speed (the flow reverses every half pulse)
-    if (showParticles && speeds[speedIdx] <= 5) particles.draw(ctx, { scale: s });
-    renderMs = 0.9 * renderMs + 0.1 * (performance.now() - r0);
-    // HUD (4x per second)
+    // performance mode at high speed: draw every other frame
+    const skip = perf && SPEEDS[speedIdx] >= 10 && frameNo % 2 === 1;
+    if (!skip) {
+      const r0 = performance.now();
+      if (glr) {
+        const ok = glr.render(slime, { x: view.x, y: view.y, width: view.w, height: view.h, quality: perf ? 'low' : 'high', staticEvery: perf ? 4 : 1 });
+        if (!ok) { useCpu(); resize(); toast('Graphics context lost: switched to the CPU renderer', true); }
+      }
+      if (!glr) cpuRender();
+      drawOverlays(dt);
+      renderMs = 0.9 * renderMs + 0.1 * (performance.now() - r0);
+    }
     fpsAcc += dt; fpsN++; hudT += dt;
     if (hudT > 0.25) {
       const st = slime.getStats(), bodies = slime.getBodies();
       const main = bodies.reduce((a, b) => (!a || b.cells > a.cells ? b : a), null);
       $('rTime').textContent = st.time.toFixed(0);
       $('rMass').textContent = st.mass.toFixed(0);
-      $('rArea').textContent = st.cells;
       $('rBodies').textContent = st.bodies;
       $('rEaten').textContent = st.eaten.toFixed(0);
       const fed = main ? Math.round(100 * main.satiety) : 0;
-      $('rFed').textContent = fed;
-      $('rMeter').style.width = fed + '%';
+      $('rFed').textContent = fed; $('rMeter').style.width = fed + '%';
       $('rMeter').style.background = fed < 25 ? '#d8d49c' : 'var(--plasmodium)';
-      const state = main ? (main.state === 'dormant' ? 'dormant' : main.hunger > 0.75 ? `${main.state}, starving` : main.hunger > 0.45 ? `${main.state}, hungry` : main.state) : '–';
-      $('rState').textContent = state;
-      $('rState').className = main && main.state === 'dormant' ? 'dormant' : '';
-      $('rPeriod').textContent = main && main.period ? main.period.toFixed(1) : slime.params.period.toFixed(1);
-      const want = speeds[speedIdx], got = realAcc > 0 ? simAcc / realAcc : 0;
+      const stt = main ? (main.state === 'dormant' ? 'dormant' : main.hunger > 0.75 ? `${main.state}, starving` : main.hunger > 0.45 ? `${main.state}, hungry` : main.state) : 'no slime';
+      $('rState').textContent = stt; $('rState').className = main && main.state === 'dormant' ? 'dormant' : '';
+      const hurt = slime.stats.hurt || 0;
+      $('rHurt').textContent = hurt.toFixed(0); $('rHurt').className = hurt > 0.5 ? 'hurt' : '';
+      $('rCrit').textContent = slime.getCritters().length;
+      const want = SPEEDS[speedIdx], got = realAcc > 0 ? simAcc / realAcc : 0;
       $('rSpeed').textContent = paused ? 'paused' : got < want * 0.93 ? `${want}× (running ${got.toFixed(1)}×)` : `${want}×`;
       $('rMs').textContent = st.stepMs ? st.stepMs.toFixed(2) : '–';
       $('rThread').textContent = st.threaded ? '(worker)' : '(main thread)';
       $('rFps').textContent = (fpsN / fpsAcc).toFixed(0);
+      $('rGpu').textContent = glr ? '(GPU)' : '(CPU)';
+      slowTicks = !perf && fpsN / fpsAcc < 30 ? slowTicks + 1 : 0;
+      if (slowTicks === 12 && !slowTipShown) { slowTipShown = true; toast('Drawing is slow on this device: press G for performance mode', true); }
       fpsAcc = 0; fpsN = 0; hudT = 0; simAcc = 0; realAcc = 0;
+      inspect();
     }
-    // pulse indicator follows the main body's contraction
     const b = slime.getBodies()[0];
-    const pz = b ? slime.pulseAt(b.x, b.y) : 0;
-    $('pulseDot').style.opacity = String(0.45 + 0.55 * (0.5 - 0.5 * pz));
+    $('pulseDot').style.opacity = String(0.45 + 0.55 * (0.5 - 0.5 * (b ? slime.pulseAt(b.x, b.y) : 0)));
     requestAnimationFrame(frame);
   }
 
-  setTool('oat');
+  setTool('oat'); setSpeed(0); setBrush(18);
   build('forage');
   requestAnimationFrame(frame);
 })();
