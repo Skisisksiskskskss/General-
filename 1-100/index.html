@@ -214,6 +214,31 @@ input.blank{display:inline-block;width:8.5em;padding:4px 8px;margin:0 4px}
 .msg.a{background:var(--paper)}
 .t-form{display:grid;gap:8px}
 .toast{position:fixed;left:50%;bottom:calc(env(safe-area-inset-bottom,0px) + 16px);transform:translateX(-50%);background:var(--ink);color:var(--paper);padding:10px 16px;border-radius:8px;z-index:60;font-size:14px;max-width:calc(100% - 32px)}
+.lesson-body{display:grid;gap:22px}
+.writing{display:flex;flex-wrap:wrap;gap:12px;align-items:center;padding:14px 16px;border:1.5px dashed var(--line-2);border-radius:12px;color:var(--muted);font-size:14px}
+.writing .scrib{width:64px;height:28px}
+.writing.err{border-style:solid;border-color:var(--bad);background:var(--bad-soft);color:var(--ink)}
+.rate{display:flex;flex-wrap:wrap;gap:8px;align-items:center;font-size:14px;width:100%}
+.tex.disp{display:block;text-align:center;margin:10px 0;overflow-x:auto}
+math{font-size:1.08em}
+.pad{display:block;width:100%;max-width:640px;aspect-ratio:8/5;height:auto;border:1.5px solid var(--line-2);border-radius:10px;background:#FFFFFF;touch-action:none;cursor:crosshair}
+.sw{width:30px;height:30px;border-radius:50%;border:2px solid var(--line-2);cursor:pointer;padding:0}
+.sw[aria-pressed=true]{outline:2.5px solid var(--accent);outline-offset:2px}
+textarea.code-in{font:14px/1.5 var(--f-mono);background:var(--code-bg);color:var(--code-fg);border-color:var(--code-bg);tab-size:2;white-space:pre;overflow:auto}
+.code-out{display:grid;gap:4px}
+.tr{font:13px/1.4 var(--f-mono);padding:6px 8px;border-radius:6px;background:var(--good-soft);overflow-x:auto;white-space:pre}
+.tr.no{background:var(--bad-soft)}
+input.num-in{max-width:14em}
+.cert{border:4px double var(--ink);border-radius:6px;padding:28px 20px;text-align:center;display:grid;gap:10px;justify-items:center;background:var(--surface)}
+.cert .n{font:850 72px/1 var(--f-display);font-stretch:125%;color:var(--accent)}
+.revbar{display:flex;flex-wrap:wrap;gap:12px;align-items:center;justify-content:space-between;padding:14px 16px;border-radius:12px;background:var(--accent-soft)}
+.revbar p{flex:1 1 280px}
+.danger{color:var(--bad)}
+.ccard.cont{border:1.5px solid var(--ink);box-shadow:4px 4px 0 var(--ink)}
+.gen-list{list-style:none;padding:0;margin:0;display:grid;gap:4px;text-align:left;font-size:14px;max-width:460px;width:100%}
+.gen-list li{padding:6px 10px;border-radius:6px;background:var(--surface);border:1px solid var(--line);animation:rise .3s ease}
+@keyframes rise{from{opacity:0;transform:translateY(4px)}}
+.mic[aria-pressed=true]{background:var(--bad-soft);border-color:var(--bad)}
 @media (prefers-reduced-motion:reduce){
   *{animation:none!important;transition:none!important}
   .wbf.play .stk,.scrib path{stroke-dasharray:none;stroke-dashoffset:0}
@@ -243,7 +268,16 @@ function h(t,a,...kids){const e=document.createElement(t);for(const[k,v]of Objec
 function svgEl(t,a){const e=document.createElementNS(NS,t);for(const k in a||{})if(a[k]!=null)e.setAttribute(k,a[k]);return e}
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const inl=s=>s.replace(/`([^`]+)`/g,'<code>$1</code>').replace(/\*\*([^*]+)\*\*/g,'<strong>$1</strong>').replace(/\*([^*\s][^*]*)\*/g,'<em>$1</em>');
-function md(s){let out='',list=false;for(const L of esc(s).split('\n')){const t=L.trim();if(/^[-*•] /.test(t)){if(!list){out+='<ul>';list=true}out+='<li>'+inl(t.slice(2))+'</li>';continue}if(list){out+='</ul>';list=false}if(!t)continue;out+=/^#{1,4} /.test(t)?'<h4>'+inl(t.replace(/^#+ /,''))+'</h4>':'<p>'+inl(t)+'</p>'}if(list)out+='</ul>';return out}
+/* safe mini-markdown: escape first, then format; LaTeX in \( \) or \[ \] becomes MathML via KaTeX, loaded only when needed */
+function fmt(s,block){const math=[],tok=(x,d)=>{math.push(`<span class="tex${d?' disp':''}" data-tex="${x}">${x}</span>`);return '\u0001'+(math.length-1)+'\u0002'};
+  let t=esc(s).replace(/\\\[([\s\S]+?)\\\]/g,(_,x)=>tok(x,1)).replace(/\\\(([\s\S]+?)\\\)/g,(_,x)=>tok(x,0));
+  if(block){let out='',list=false;for(const L of t.split('\n')){const r=L.trim();if(/^[-*•] /.test(r)){if(!list){out+='<ul>';list=true}out+='<li>'+inl(r.slice(2))+'</li>';continue}if(list){out+='</ul>';list=false}if(!r)continue;out+=/^#{1,4} /.test(r)?'<h4>'+inl(r.replace(/^#+ /,''))+'</h4>':'<p>'+inl(r)+'</p>'}if(list)out+='</ul>';t=out}else t=inl(t);
+  return t.replace(/\u0001(\d+)\u0002/g,(_,i)=>math[+i])}
+const md=s=>fmt(s,true),rich=s=>fmt(s,false);
+let katexP=null;
+function typeset(root){const els=root&&root.querySelectorAll?root.querySelectorAll('.tex:not(.done)'):[];if(!els.length)return;
+  (katexP||(katexP=new Promise((res,rej)=>{const s=document.createElement('script');s.src='https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.js';s.onload=()=>window.katex?res(window.katex):rej();s.onerror=rej;document.head.append(s)})))
+    .then(k=>els.forEach(el=>{try{el.innerHTML=k.renderToString(el.dataset.tex,{output:'mathml',throwOnError:false,displayMode:el.classList.contains('disp')})}catch(e){}el.classList.add('done')})).catch(()=>{katexP=null})}
 const str=v=>v==null?'':String(v);
 const arr=v=>Array.isArray(v)?v:[];
 const num=v=>Number.isFinite(+v)?+v:0;
@@ -258,10 +292,14 @@ function show(el){try{AI.tts&&AI.tts.stop()}catch(e){}view.replaceChildren(el);w
 
 /* ---------- Claude + storage ---------- */
 const use=n=>window.claude&&window.claude.use?window.claude.use(n).catch(()=>null):Promise.resolve(null);
-const AI={s:null,tts:null,tiers:null};
-AI.ready=Promise.all([use('sample'),use('tts')]).then(async([s,t])=>{AI.s=s;AI.tts=t;if(s){try{const l=await s.limits();AI.tiers=l&&l.modelTiers||null}catch(e){}}});
+const AI={s:null,tts:null,dict:null,tiers:null,images:false};
+const Dict={target:null,btn:null};
+AI.ready=Promise.all([use('sample'),use('tts'),use('dictation')]).then(async([s,t,d])=>{AI.s=s;AI.tts=t;AI.dict=d;
+  if(s){try{const l=await s.limits();AI.tiers=l&&l.modelTiers||null;AI.images=!!(l&&l.images)}catch(e){}}
+  if(d){d.onFinal(({text})=>{const ta=Dict.target;if(ta&&ta.isConnected)ta.value=ta.value?ta.value+text:text.trimStart()});
+    d.onState(({state})=>document.querySelectorAll('.mic').forEach(x=>{const on=x===Dict.btn&&state!=='idle';x.setAttribute('aria-pressed',on?'true':'false');x.textContent=on?'Stop':'Speak'}))}});
 const tier=t=>AI.tiers&&!AI.tiers.includes(t)?undefined:t;
-AI.json=async(prompt,{tier:t='default',signal,onChars}={})=>{await AI.ready;if(!AI.s)throw{code:'unavailable'};return AI.s.json(prompt,{modelTier:tier(t),cache:false,signal,onText:onChars?u=>onChars(u.text.length):undefined})};
+AI.json=async(prompt,{tier:t='default',signal,onText,images}={})=>{await AI.ready;if(!AI.s)throw{code:'unavailable'};const o={modelTier:tier(t),cache:false};if(signal)o.signal=signal;if(onText)o.onText=onText;if(images)o.images=images;return AI.s.json(prompt,o)};
 AI.text=async(input,{onText}={})=>{await AI.ready;if(!AI.s)throw{code:'unavailable'};return AI.s(input,{cache:false,onText})};
 function errMsg(e){switch(e&&e.code){
   case 'unavailable':return 'Claude is not available in this view. Open the page on claude.ai while signed in.';
@@ -280,15 +318,35 @@ Store.col=()=>Store.db.collection('data/users/'+Store.uid);
 Store.get=async k=>{await Store.ready;if(Store.db){const s=await Store.col().doc(k).get();return s.exists?s.data():null}return LS.get(k)};
 Store.set=async(k,v)=>{await Store.ready;if(Store.db)return Store.col().doc(k).set(v);LS.set(k,v)};
 Store.courses=async()=>{await Store.ready;let list;if(Store.db){const q=await Store.col().where('kind','==','course').get();list=q.docs.map(d=>d.data())}else list=LS.keys().filter(k=>k.startsWith('course_')).map(LS.get).filter(Boolean);return list.sort((a,b)=>(b.updatedAt||0)-(a.updatedAt||0))};
-let saveQ=Promise.resolve();
-function save(c){c.updatedAt=Date.now();const data=JSON.parse(JSON.stringify(c));saveQ=saveQ.then(()=>Store.set('course_'+c.id,data)).catch(e=>{console.warn(e);toast('Progress could not be saved. Check your connection.')});return saveQ}
+Store.del=async k=>{await Store.ready;if(Store.db)return Store.col().doc(k).delete();try{localStorage.removeItem('h100:'+k)}catch(e){}};
+const clone=v=>JSON.parse(JSON.stringify(v));
+const queues={};
+function put(k,v,onErr){const data=clone(v);return queues[k]=(queues[k]||Promise.resolve()).then(()=>Store.set(k,data)).catch(e=>{console.warn(e);if(onErr)onErr(e)})}
+function save(c){c.updatedAt=Date.now();return put('course_'+c.id,c,()=>toast('Progress could not be saved. Check your connection.'))}
 
 /* ---------- progress ---------- */
-const PRACTICE=['mcq','tf','order','match','fill','free','boardquiz'];
+const PRACTICE=['mcq','tf','order','match','fill','free','boardquiz','num','codeex','sketch'];
 const TEACH=['text','callout','drawing','board','demo','code','table','steps','flashcards'];
 const current=c=>{const i=c.prog.findIndex(p=>!p.passed);return i<0?c.stages.length:i};
 function score(c){const n=c.stages.length,per=100/n;let s=0;for(let i=0;i<n;i++){const p=c.prog[i];if(p.passed){s+=per;continue}const d=p.done.filter(Boolean).length;s+=per*.6*d/Math.max(1,p.done.length);break}return clamp(Math.round(s),1,100)}
 const range=(c,i)=>{const n=c.stages.length;return[Math.round(i*100/n)+1,Math.round((i+1)*100/n)]};
+/* spaced review: each answered question goes into a Leitner box; boxes 1-5 come back after 1, 3, 7, 16 and 35 days */
+const DAY=864e5,BOX=[0,1,3,7,16,35],banks={};
+async function getBank(cid){if(banks[cid])return banks[cid];const b=await Store.get('bank_'+cid).catch(()=>null);return banks[cid]=b&&Array.isArray(b.items)?b:{kind:'bank',cid,items:[]}}
+const saveBank=b=>put('bank_'+b.cid,b);
+function qid(b){const s=b.type+'|'+str(b.q||b.prompt)+'|'+JSON.stringify(b.options||b.items||b.pairs||b.tests||b.answer||'');let x=7;for(let i=0;i<s.length;i++)x=(x*31+s.charCodeAt(i))|0;return(x>>>0).toString(36)}
+async function bankAdd(c,si,b,ok){const bank=await getBank(c.id),id=qid(b);if(bank.items.some(x=>x.id===id))return;const blk={...b};delete blk._label;delete blk._i;
+  bank.items.push({id,si,b:blk,box:ok?1:0,due:Date.now()+(ok?DAY:0)});
+  if(bank.items.length>400){bank.items.sort((a,z)=>z.box-a.box||z.due-a.due);bank.items.splice(0,bank.items.length-400)}saveBank(bank)}
+function rebox(it,ok){it.box=ok?Math.min(it.box+1,BOX.length-1):0;it.due=Date.now()+(ok?BOX[it.box]*DAY:DAY/4)}
+const dueOf=b=>b.items.filter(x=>x.due<=Date.now()).length;
+/* profile: active days for the streak, and the last course studied */
+let profile=null;
+async function getProfile(){if(profile)return profile;const p=await Store.get('profile').catch(()=>null);return profile=p&&Array.isArray(p.days)?p:{kind:'profile',days:[],last:null}}
+const dayKey=d=>(d||new Date()).toLocaleDateString('en-CA');
+async function markActive(){const p=await getProfile(),t=dayKey();if(p.days[p.days.length-1]===t)return;p.days.push(t);p.days=p.days.slice(-120);put('profile',p)}
+async function setLast(c){const p=await getProfile();if(p.last===c.id)return;p.last=c.id;put('profile',p)}
+function streak(p){const s=new Set(p.days),d=new Date();if(!s.has(dayKey(d)))d.setDate(d.getDate()-1);let n=0;while(s.has(dayKey(d))){n++;d.setDate(d.getDate()-1)}return n}
 
 /* ---------- prompts ---------- */
 const SPEC=`BLOCK TYPES (each block is a JSON object with a "type"):
@@ -309,7 +367,14 @@ Practice (the learner must answer):
 - {"type":"match","q":"...","pairs":[["term","meaning"]],"explain":"..."} 3-6 pairs.
 - {"type":"fill","q":"A sentence with ___ for each blank","answers":[["accepted","alternative"]],"explain":"..."} one answers entry per blank, each a list of accepted spellings.
 - {"type":"free","q":"...","rubric":"what a complete answer must contain"} graded by AI. Use for explain-it or apply-it questions.
-- {"type":"boardquiz","fen":"...","prompt":"White to move. ...","answer":["e2e4"],"explain":"..."} the learner plays one move by clicking two squares; answer lists accepted moves as from-square+to-square. Chess topics only, and the move must be clearly best.`;
+- {"type":"boardquiz","fen":"...","prompt":"White to move. ...","answer":["e2e4"],"explain":"..."} the learner plays one move by clicking two squares; answer lists accepted moves as from-square+to-square. Chess topics only, and the move must be clearly best.
+- {"type":"num","q":"...","answer":12.5,"tol":0.1,"unit":"m/s","explain":"..."} a numeric answer; "tol" is the allowed error (default 1%). Use for calculations, estimates and quantities.
+- {"type":"codeex","lang":"javascript","q":"the task","starter":"starter code","tests":[{"call":"add(2, 3)","expect":5}],"solution":"...","explain":"..."} a coding exercise. For JavaScript the app runs the tests in the browser: each "call" is an expression and "expect" is its JSON-equal result. Other languages are reviewed by AI against the tests. Programming topics only.`;
+const SKETCH=`
+- {"type":"sketch","q":"Draw ...","rubric":"what the drawing must show","explain":"..."} the learner draws on a sketch pad and AI grades the picture. Use when drawing shows understanding (a diagram, graph, map, shape or structure); at most one per lesson.`;
+const MATH=`
+Math: write formulas in LaTeX wrapped in \\( \\) for inline or \\[ \\] for display, in any text field (escape the backslashes in JSON, e.g. "\\\\(x^2\\\\)").`;
+const spec=()=>SPEC+(AI.images?SKETCH:'')+MATH;
 const ROLE='You are the teacher inside "1-100", an app that takes a learner from 1 (knows nothing) to 100 (fully learned: solid, practical competence, not mastery) in one topic. The app renders your JSON as an interactive whiteboard lesson.';
 const coursePrompt=(t,notes)=>`You are the curriculum designer inside "1-100", an app that takes a learner from 1 (knows nothing) to 100 (fully learned: solid, practical competence, not mastery) in one topic.
 Topic: ${t}
@@ -326,7 +391,11 @@ Stage goal: ${st.goal}
 Stage benchmark: ${st.benchmark}
 Concepts: ${st.concepts.join('; ')}
 Lessons in this stage: ${st.lessons.map((l,i)=>`${i+1}. ${l.title}`).join(' | ')}
-Earlier stages: ${c.stages.slice(0,si).map(s=>s.title).join('; ')||'none'}`}
+Earlier stages: ${c.stages.slice(0,si).map(s=>s.title).join('; ')||'none'}
+${profileLine(c)}`}
+function profileLine(c){const s=c.stats||{},parts=[];if(s.answered>=5)parts.push(`gets ${Math.round(100*s.first/s.answered)}% of practice questions right on the first try (${s.answered} answered)`);
+  if(c.pace==='faster')parts.push('says lessons feel too easy: move faster, go deeper and use harder questions');if(c.pace==='slower')parts.push('says lessons feel too hard: use smaller steps, more worked examples and gentler questions');
+  return parts.length?'Learner profile: '+parts.join('; ')+'.':''}
 const lessonPrompt=(c,si,li)=>{const L=c.stages[si].lessons[li];return `${ROLE}
 ${courseCtx(c,si)}
 
@@ -337,9 +406,10 @@ Rules:
 - 10-16 blocks. At least one visual (drawing, board or demo). Add a demo whenever playing with the idea builds intuition.
 - At least 5 practice blocks of at least 3 different kinds. Test understanding and application, not trivia. Every "explain" says why.
 - Plain, concrete language at this learner's level, with real examples, real numbers and the topic's real terms.
+- Pick block types that fit the topic: codeex for programming, num and LaTeX for math and science, board and boardquiz for chess, drawing for structures and processes, sketch when drawing shows understanding.
 - Finish with a "key" callout listing the 2-4 things to remember.
 
-${SPEC}
+${spec()}
 
 Reply with only JSON: {"title":"...","blocks":[...]}`};
 const checkPrompt=(c,si)=>{const p=c.prog[si];return `${ROLE}
@@ -352,7 +422,7 @@ Write the checkpoint for this stage: 8 questions that prove whether the learner 
 - Fresh questions; do not reuse lesson examples word for word.
 ${p.missed.length?`- The learner previously missed: ${p.missed.map(m=>m.concept).join('; ')}. Test those again in new ways.\n`:''}
 Use only these practice block types:
-${SPEC.split('Practice (the learner must answer):')[1]}
+${spec().split('Practice (the learner must answer):')[1]}
 
 Reply with only JSON: {"questions":[...]}`};
 const reviewPrompt=(c,si)=>{const p=c.prog[si];return `${ROLE}
@@ -365,7 +435,7 @@ Write a review lesson that re-teaches exactly these ideas in a different way fro
 - 8-14 blocks, at least one visual, at least 4 practice blocks.
 - Finish with a "key" callout.
 
-${SPEC}
+${spec()}
 
 Reply with only JSON: {"title":"Review: ...","blocks":[...]}`};
 const gradePrompt=(b,ans,ctx)=>`Grade a learner's answer in a learning app.${ctx.topic?` Topic: ${ctx.topic}.`:''}
@@ -374,6 +444,21 @@ Rubric: ${str(b.rubric)||'A correct, complete answer that shows understanding.'}
 Learner's answer: """${ans.slice(0,3000)}"""
 Score 0-100 for how well the answer meets the rubric; 70 or more means they clearly understand. Judge meaning, not wording or spelling.
 Reply with only JSON: {"score":0,"feedback":"2-3 direct sentences: what was right and what is missing"}`;
+const codePrompt=(b,code,lang)=>`Review a learner's answer to a programming exercise.
+Language: ${lang}
+Task: ${str(b.q)}
+Tests it should pass: ${arr(b.tests).map(t=>`${str(t.call)} should give ${JSON.stringify(t.expect)}`).join('; ')||'none given'}
+Learner's code:
+\`\`\`
+${str(code).slice(0,6000)}
+\`\`\`
+Decide whether the code correctly solves the task. Score 0-100; 75 or more means it works. Do not give the full solution.
+Reply with only JSON: {"score":0,"feedback":"2-4 sentences: what works, the bug if any, and a hint"}`;
+const sketchPrompt=b=>`A learner drew the attached sketch to answer a question in a learning app.
+Question: ${str(b.q)}
+Rubric: ${str(b.rubric)||'The drawing correctly shows the idea asked for.'}
+Score 0-100 for how well the drawing meets the rubric; 70 or more means they clearly understand. Judge the content, not drawing skill or neatness.
+Reply with only JSON: {"score":0,"feedback":"2-3 direct sentences on what the drawing gets right and what is missing"}`;
 
 /* ---------- whiteboard drawing ---------- */
 const COLORS=['ink','blue','red','green','orange','purple','gray'];
@@ -438,10 +523,10 @@ R.board=b=>{const bd=chessBoard(b.fen,{flip:!!b.flip,marks:arr(b.marks)});bd.set
 R.demo=b=>{const fr=h('iframe',{sandbox:'allow-scripts',title:str(b.title)||'Interactive demo',style:`height:${clamp(num(b.height)||360,160,720)}px`});fr.srcdoc=str(b.html);
   return h('figure',{class:'blk demo'},h('div',{class:'demo-bar'},h('span',{class:'tag'},'Interactive demo'),h('strong',{},str(b.title)),h('button',{class:'link',type:'button',onclick:()=>{fr.srcdoc=str(b.html)}},'Reset')),fr,h('details',{class:'src'},h('summary',{},'View the code'),h('pre',{},h('code',{},str(b.html)))))};
 R.code=b=>{const code=h('code',{},str(b.code));const cp=h('button',{class:'link',type:'button',onclick:async()=>{try{await navigator.clipboard.writeText(str(b.code));toast('Copied')}catch(e){const r=document.createRange();r.selectNodeContents(code);const s=getSelection();s.removeAllRanges();s.addRange(r);toast('Selected. Press Ctrl+C or Cmd+C to copy.')}}},'Copy');return h('figure',{class:'blk'},h('pre',{},code),h('figcaption',{},h('span',{},str(b.caption||b.lang)),cp))};
-R.table=b=>h('div',{class:'blk tbl'},h('table',{},h('thead',{},h('tr',{},arr(b.head).map(x=>h('th',{},str(x))))),h('tbody',{},arr(b.rows).map(r=>h('tr',{},arr(r).map(x=>h('td',{},str(x))))))));
-R.steps=b=>h('ol',{class:'blk steps'},arr(b.items).map(x=>h('li',{},h('span',{html:inl(esc(x))}))));
+R.table=b=>h('div',{class:'blk tbl'},h('table',{},h('thead',{},h('tr',{},arr(b.head).map(x=>h('th',{},str(x))))),h('tbody',{},arr(b.rows).map(r=>h('tr',{},arr(r).map(x=>h('td',{html:rich(x)})))))));
+R.steps=b=>h('ol',{class:'blk steps'},arr(b.items).map(x=>h('li',{},h('span',{html:rich(x)}))));
 R.flashcards=b=>{const cards=arr(b.cards).filter(c=>c&&c.front);if(!cards.length)return null;let i=0,back=false;const face=h('button',{class:'fc-card',type:'button'}),n=h('span',{class:'note mono'});
-  const paint=()=>{face.replaceChildren(h('span',{class:'fc-side'},back?'Back':'Front · tap to flip'),h('span',{},str(back?cards[i].back:cards[i].front)));face.classList.toggle('flipped',back);n.textContent=`${i+1} / ${cards.length}`};
+  const paint=()=>{face.replaceChildren(h('span',{class:'fc-side'},back?'Back':'Front · tap to flip'),h('span',{html:rich(back?cards[i].back:cards[i].front)}));face.classList.toggle('flipped',back);n.textContent=`${i+1} / ${cards.length}`};
   face.onclick=()=>{back=!back;paint()};const go=d=>()=>{i=(i+d+cards.length)%cards.length;back=false;paint()};paint();
   return h('div',{class:'blk stack'},h('div',{class:'tag'},'Flashcards'),face,h('div',{class:'row'},h('button',{class:'btn ghost sm',type:'button',onclick:go(-1)},'Previous'),n,h('button',{class:'btn ghost sm',type:'button',onclick:go(1)},'Next')))};
 
@@ -457,21 +542,21 @@ function qcard(b,ctx,o){
     const label=check.textContent;check.disabled=true;o.body.inert=true;check.textContent='Checking';card.classList.remove('bad');
     let r;try{r=await o.grade(g)}catch(e){check.disabled=false;o.body.inert=false;check.textContent=label;say('warn',h('p',{},errMsg(e)));return}
     tries++;
-    if(r.ok||ctx.mode==='check'||tries>=2){
+    if(r.ok||ctx.mode==='check'||tries>=(o.maxTries||2)){
       check.remove();card.classList.add(r.ok?'ok':'bad');if(o.after)o.after(r.ok);
-      say(r.ok?'good':'bad',h('p',{},h('strong',{},r.ok?'Correct.':'Not quite.'),' ',r.feedback||''),!r.ok&&o.reveal?h('p',{},h('strong',{},'Answer: '),o.reveal()):null,b.explain?h('div',{class:'prose',html:md(b.explain)}):null);
-      ctx.report(b,r.ok,g);
+      say(r.ok?'good':'bad',h('p',{},h('strong',{},r.ok?'Correct.':'Not quite.'),' ',r.feedback||''),!r.ok&&o.reveal?h('div',{},h('strong',{},'Answer: '),o.reveal()):null,b.explain?h('div',{class:'prose',html:md(b.explain)}):null);
+      ctx.report(b,r.ok,g,r.ok&&tries===1);
     }else{card.classList.add('bad');say('bad',h('p',{},h('strong',{},'Not quite.'),' ',r.feedback||'Have another look and try once more.'));check.textContent='Check again';check.disabled=false;o.body.inert=false;if(o.retry)o.retry()}
   };
   return{card,check};
 }
 R.mcq=(b,ctx)=>{const opts=arr(b.options).map(str),multi=Array.isArray(b.answer),ans=(multi?b.answer:[b.answer]).map(Number).sort(),name='q'+(++UID);
-  const body=h('div',{class:'opts'},opts.map((o,i)=>h('label',{class:'opt'},h('input',{type:multi?'checkbox':'radio',name,value:i}),h('span',{html:inl(esc(o))}))));
+  const body=h('div',{class:'opts'},opts.map((o,i)=>h('label',{class:'opt'},h('input',{type:multi?'checkbox':'radio',name,value:i}),h('span',{html:rich(o)}))));
   return qcard(b,ctx,{label:multi?'Choose all that apply':'Multiple choice',body,
     read:()=>{const v=[...body.querySelectorAll('input:checked')].map(x=>+x.value);return v.length?v:null},
     grade:v=>({ok:v.length===ans.length&&v.slice().sort().every((x,i)=>x===ans[i])}),
     reveal:()=>ans.map(i=>opts[i]).join('; '),after:()=>ans.forEach(i=>body.children[i]&&body.children[i].classList.add('right'))}).card};
-R.tf=(b,ctx)=>R.mcq({...b,options:['True','False'],answer:(b.answer===true||str(b.answer).toLowerCase()==='true')?0:1,_label:b._label||'True or false'},ctx);
+R.tf=(b,ctx)=>R.mcq({...b,options:['True','False'],answer:typeof b.answer==='number'?b.answer:(b.answer===true||str(b.answer).toLowerCase()==='true')?0:1,_label:b._label||'True or false'},ctx);
 R.order=(b,ctx)=>{const items=arr(b.items).map(str);let cur=shuffle(items.map((_,i)=>i));if(items.length>1&&cur.every((x,i)=>x===i))cur.reverse();
   const list=h('ol',{class:'ord'});
   const paint=()=>list.replaceChildren(...cur.map((ix,pos)=>h('li',{},h('span',{class:'ord-t'},items[ix]),h('button',{class:'ib',type:'button','aria-label':'Move up',disabled:pos===0,onclick:()=>swap(pos,pos-1)},'↑'),h('button',{class:'ib',type:'button','aria-label':'Move down',disabled:pos===cur.length-1,onclick:()=>swap(pos,pos+1)},'↓'))));
@@ -482,10 +567,10 @@ R.match=(b,ctx)=>{const pairs=arr(b.pairs).filter(p=>arr(p).length>=2).map(p=>[s
   const body=h('div',{class:'match'},pairs.map((p,i)=>h('div',{class:'mrow'},h('strong',{},p[0]),sels[i])));
   return qcard(b,ctx,{label:'Match the pairs',body,read:()=>sels.some(s=>s.value==='')?null:sels.map(s=>+s.value),grade:v=>({ok:v.every((x,i)=>pairs[x][1]===pairs[i][1])}),reveal:()=>pairs.map(p=>p[0]+' = '+p[1]).join('; ')}).card};
 R.fill=(b,ctx)=>{const parts=str(b.q).split(/_{3,}/),acc=arr(b.answers).map(a=>(Array.isArray(a)?a:[a]).map(norm)),inputs=[];const body=h('p',{class:'fill'});
-  parts.forEach((t,i)=>{body.append(h('span',{html:inl(esc(t))}));if(i<parts.length-1){const inp=h('input',{type:'text',class:'blank',id:'f'+(++UID),'aria-label':'Blank '+(i+1),autocomplete:'off'});inputs.push(inp);body.append(inp)}});
+  parts.forEach((t,i)=>{body.append(h('span',{html:rich(t)}));if(i<parts.length-1){const inp=h('input',{type:'text',class:'blank',id:'f'+(++UID),'aria-label':'Blank '+(i+1),autocomplete:'off'});inputs.push(inp);body.append(inp)}});
   return qcard({...b,q:''},ctx,{label:'Fill in the blanks',body,read:()=>inputs.some(x=>!x.value.trim())?null:inputs.map(x=>x.value),grade:v=>({ok:v.every((x,i)=>(acc[i]||[]).includes(norm(x)))}),reveal:()=>arr(b.answers).map(a=>Array.isArray(a)?a[0]:a).join(', ')}).card};
 R.free=(b,ctx)=>{const ta=h('textarea',{rows:4,id:'t'+(++UID),placeholder:'Answer in your own words'});
-  return qcard(b,ctx,{label:'In your own words · graded by Claude',check:'Submit for grading',body:h('div',{},ta),read:()=>ta.value.trim().length>2?ta.value.trim():null,
+  return qcard(b,ctx,{label:'In your own words · graded by Claude',check:'Submit for grading',body:h('div',{class:'stack',style:'gap:8px'},ta,h('div',{class:'row'},micFor(ta))),read:()=>ta.value.trim().length>2?ta.value.trim():null,
     grade:async v=>{const r=await AI.json(gradePrompt(b,v,ctx),{tier:'quick'});const sc=clamp(Math.round(num(r&&r.score)),0,100);return{ok:sc>=70,feedback:`${sc}/100. ${str(r&&r.feedback)}`}}}).card};
 R.boardquiz=(b,ctx)=>{const body=h('div',{class:'stack'}),status=h('p',{class:'note'},'Click a piece, then the square it moves to.');let chosen=null,bd,q;
   const mount=()=>{chosen=null;status.textContent='Click a piece, then the square it moves to.';bd=chessBoard(b.fen,{flip:!!b.flip,pick:m=>{chosen=m;bd.move(m.slice(0,2),m.slice(2,4));status.textContent=`Your move: ${m.slice(0,2)} to ${m.slice(2,4)}`;q.check.click()}});body.replaceChildren(bd.el,status)};
@@ -493,6 +578,42 @@ R.boardquiz=(b,ctx)=>{const body=h('div',{class:'stack'}),status=h('p',{class:'n
   q=qcard({...b,q:b.prompt||b.q},ctx,{label:'Find the move',check:'Check move',body,read:()=>chosen,grade:m=>({ok:moveOk(b,m)}),reveal:()=>arr(b.answer).map(fmtMove).join(' or '),
     after:()=>{const u=uciOf(arr(b.answer)[0]);if(u&&!u.startsWith('??'))bd.setArrows([[u.slice(0,2),u.slice(2,4)]],'good')},retry:mount});
   return q.card};
+const parseNum=s=>{const t=str(s).trim().replace(/\s+/g,'').replace(/,(?=\d{3}\b)/g,'').replace(',','.');const f=t.match(/^(-?\d*\.?\d+)\/(\d*\.?\d+)/);if(f)return +f[1]/+f[2];const m=t.match(/^[-+]?\d*\.?\d+(?:e[-+]?\d+)?/i);return m?+m[0]:NaN};
+R.num=(b,ctx)=>{const ans=num(b.answer),tol=b.tol!=null?Math.abs(num(b.tol)):Math.max(Math.abs(ans)*.01,1e-9);const inp=h('input',{type:'text',inputmode:'decimal',class:'num-in',id:'n'+(++UID),'aria-label':'Your answer',autocomplete:'off'});
+  return qcard(b,ctx,{label:'Numeric answer',body:h('div',{class:'row'},inp,b.unit?h('span',{class:'mono'},str(b.unit)):null),read:()=>{const v=parseNum(inp.value);return Number.isFinite(v)?v:null},grade:v=>({ok:Math.abs(v-ans)<=tol*(1+1e-9)+1e-12}),reveal:()=>str(b.answer)+(b.unit?' '+str(b.unit):'')}).card};
+/* JavaScript runs in a throwaway worker, so a stuck loop is stopped after 3 seconds without freezing the page */
+function runJS(code,tests){return new Promise(res=>{
+  const pre='var __logs=[];var __f=function(a){try{return typeof a==="string"?a:JSON.stringify(a)}catch(e){return String(a)}};console.log=function(){__logs.push(Array.prototype.map.call(arguments,__f).join(" "))};'
+    +'function __run(fn,want,call){var w=JSON.stringify(want);try{var g=JSON.stringify(fn());return{call:call,ok:g===w,got:g===undefined?"undefined":g,want:w}}catch(e){return{call:call,ok:false,got:"Error: "+(e&&e.message),want:w}}}\n';
+  const post='\n;(function(){var r=[];'+tests.map(t=>`r.push(__run(function(){return (${str(t.call)}\n)},${JSON.stringify(t.expect===undefined?null:t.expect)},${JSON.stringify(str(t.call))}));`).join('')+'postMessage({results:r,logs:__logs})})();';
+  let url,w;try{url=URL.createObjectURL(new Blob([pre+code+post],{type:'text/javascript'}));w=new Worker(url)}catch(e){return res({error:'Code cannot run in this view.',results:[],logs:[]})}
+  const end=r=>{clearTimeout(tm);w.terminate();URL.revokeObjectURL(url);res(r)};
+  const tm=setTimeout(()=>end({error:'Stopped after 3 seconds. Look for an infinite loop.',results:[],logs:[]}),3000);
+  w.onmessage=e=>end({results:arr(e.data&&e.data.results),logs:arr(e.data&&e.data.logs)});
+  w.onerror=e=>{e.preventDefault();end({error:str(e.message)||'Your code has an error.',results:[],logs:[]})}})}
+R.codeex=(b,ctx)=>{const lang=str(b.lang||'javascript').toLowerCase(),tests=arr(b.tests).filter(t=>t&&t.call!=null),runs=/^(js|javascript)$/.test(lang)&&tests.length>0;
+  const ta=h('textarea',{class:'code-in',id:'c'+(++UID),spellcheck:'false',autocapitalize:'off','aria-label':'Your code',rows:clamp(str(b.starter).split('\n').length+3,6,18)});ta.value=str(b.starter);
+  ta.addEventListener('keydown',e=>{if(e.key==='Tab'&&!e.shiftKey&&!e.ctrlKey&&!e.metaKey){e.preventDefault();ta.setRangeText('  ',ta.selectionStart,ta.selectionEnd,'end')}});
+  const out=h('div',{class:'code-out',hidden:true});
+  const showOut=r=>{out.hidden=false;out.replaceChildren(...(r.error?[h('div',{class:'tr no'},'Error: '+r.error)]:[]),...r.results.map(x=>h('div',{class:'tr'+(x.ok?'':' no')},`${x.ok?'✓':'✗'} ${x.call} → ${x.got}${x.ok?'':`   expected ${x.want}`}`)),...(r.logs.length?[h('pre',{},r.logs.slice(0,50).join('\n'))]:[]))};
+  const run=runs?h('button',{class:'btn ghost sm',type:'button',onclick:async()=>showOut(await runJS(ta.value,tests))},'Run tests'):null;
+  const body=h('div',{class:'stack',style:'gap:8px'},h('div',{class:'row'},h('span',{class:'note mono'},lang),h('span',{class:'note'},runs?`${tests.length} tests run in your browser. Tab inserts spaces.`:'Claude reviews your code.')),ta,run?h('div',{class:'row'},run):null,out);
+  return qcard(b,ctx,{label:'Code exercise',check:runs?'Submit':'Submit for review',body,maxTries:3,read:()=>ta.value.trim()?ta.value:null,
+    grade:async code=>{if(runs){const r=await runJS(code,tests);showOut(r);const k=r.results.filter(x=>x.ok).length;return{ok:!r.error&&k===tests.length,feedback:r.error?'Your code did not run.':`${k} of ${tests.length} tests pass.`}}
+      const r=await AI.json(codePrompt(b,code,lang),{tier:'default'});const sc=clamp(Math.round(num(r&&r.score)),0,100);return{ok:sc>=75,feedback:`${sc}/100. ${str(r&&r.feedback)}`}},
+    reveal:()=>b.solution?h('pre',{},h('code',{},str(b.solution))):'See the explanation below.'}).card};
+R.sketch=(b,ctx)=>{if(!AI.images)return R.free({...b,q:str(b.q)+'\n\n*Describe what you would draw, in words.*'},ctx);
+  const W=800,H=500,cv=h('canvas',{class:'pad',width:W,height:H,role:'img','aria-label':'Sketch pad'}),g=cv.getContext('2d'),hist=[];let col='#151B2C',down=false,marks=0,last=null;
+  const clear=()=>{g.fillStyle='#FFFFFF';g.fillRect(0,0,W,H)};clear();
+  const pt=e=>{const r=cv.getBoundingClientRect();return[(e.clientX-r.left)*W/r.width,(e.clientY-r.top)*H/r.height]};
+  const lw=()=>col==='#FFFFFF'?28:4;
+  cv.addEventListener('pointerdown',e=>{down=true;try{cv.setPointerCapture(e.pointerId)}catch(x){}hist.push(g.getImageData(0,0,W,H));if(hist.length>25)hist.shift();last=pt(e);g.beginPath();g.arc(last[0],last[1],lw()/2,0,7);g.fillStyle=col;g.fill();marks++});
+  cv.addEventListener('pointermove',e=>{if(!down)return;const p=pt(e);g.beginPath();g.moveTo(last[0],last[1]);g.lineTo(p[0],p[1]);g.strokeStyle=col;g.lineWidth=lw();g.lineCap='round';g.stroke();last=p});
+  ['pointerup','pointercancel'].forEach(t=>cv.addEventListener(t,()=>{down=false}));
+  const sws=[['#151B2C','Black'],['#2448E0','Blue'],['#D0392D','Red'],['#1D8A4C','Green'],['#FFFFFF','Eraser']].map(([cl,nm])=>{const s=h('button',{class:'sw',type:'button','aria-label':nm,title:nm,'aria-pressed':cl===col?'true':'false',style:`background:${cl}`,onclick:()=>{col=cl;sws.forEach(x=>x.setAttribute('aria-pressed',x===s?'true':'false'))}});return s});
+  const body=h('div',{class:'stack',style:'gap:8px'},cv,h('div',{class:'row'},sws,h('button',{class:'btn ghost sm',type:'button',onclick:()=>{const d=hist.pop();if(d)g.putImageData(d,0,0);marks=Math.max(0,marks-1)}},'Undo'),h('button',{class:'btn ghost sm',type:'button',onclick:()=>{hist.push(g.getImageData(0,0,W,H));clear();marks=0}},'Clear')));
+  return qcard(b,ctx,{label:'Sketch it · graded by Claude',check:'Submit drawing',body,read:()=>marks?true:null,
+    grade:async()=>{const blob=await new Promise(r=>cv.toBlob(r,'image/png'));const r=await AI.json(sketchPrompt(b),{tier:'default',images:[blob]});const sc=clamp(Math.round(num(r&&r.score)),0,100);return{ok:sc>=70,feedback:`${sc}/100. ${str(r&&r.feedback)}`}}}).card};
 function renderBlock(b,ctx){const f=b&&R[b.type];if(!f)return null;try{return f(b,ctx)}catch(e){console.warn(e);return h('p',{class:'blk note'},'This part of the lesson could not be shown.')}}
 function cleanLesson(j){const blocks=arr(j&&j.blocks).filter(b=>b&&typeof b==='object'&&(TEACH.includes(b.type)||PRACTICE.includes(b.type)));if(blocks.length<3)throw{message:'The lesson came back incomplete. Try again.'};return{kind:'lesson',title:str(j.title)||'Lesson',blocks}}
 function fmtGiven(b,g){try{if(b.type==='mcq'||b.type==='tf')return g.map(i=>b.options[i]).join('; ');if(b.type==='order')return g.map(i=>b.items[i]).join(' > ');if(b.type==='match')return g.map((j,i)=>b.pairs[i][0]+' = '+b.pairs[j][1]).join('; ');return str(g).slice(0,300)}catch(e){return str(g).slice(0,300)}}
@@ -502,13 +623,14 @@ const T={ctx:null,hist:[],el:$('#tutor'),log:$('#tLog'),inp:$('#tIn'),btn:$('#tu
 function setTutor(ctx,off){T.ctx=ctx;T.hist=[];T.log.replaceChildren(h('p',{class:'note'},ctx?'Ask anything about what you are studying. The tutor can see the lesson.':''));T.btn.hidden=!ctx&&!off;T.btn.disabled=!ctx;T.btn.textContent=ctx?'Ask tutor':'Tutor off';T.btn.title=off||'';if(!ctx)T.el.hidden=true}
 T.btn.onclick=()=>{T.el.hidden=!T.el.hidden;if(!T.el.hidden)T.inp.focus()};
 $('#tClose').onclick=()=>{T.el.hidden=true;T.btn.focus()};
+$('#tForm').append(micFor(T.inp));
 $('#tForm').onsubmit=e=>{e.preventDefault();const q=T.inp.value.trim();if(q&&T.ctx){T.inp.value='';ask(q)}};
 T.inp.addEventListener('keydown',e=>{if(e.key==='Enter'&&!e.shiftKey){e.preventDefault();$('#tForm').requestSubmit()}});
 async function ask(q){if(!T.ctx)return;T.el.hidden=false;T.log.append(h('div',{class:'msg u'},q));const a=h('div',{class:'msg a'},'Thinking');T.log.append(a);T.log.scrollTop=T.log.scrollHeight;
   const pre=`You are the tutor inside "1-100", a learning app. Answer the learner's question about what they are studying. Be clear, concrete and brief (under 180 words unless they ask for more). Use **bold**, short paragraphs and "- " bullets only. If they ask for the answer to a practice question, give a hint first.\n\nWhat they are studying:\n${T.ctx}\n\nQuestion: `;
   const past=T.hist.length>12?[T.hist[0],T.hist[1],...T.hist.slice(-8)]:T.hist;
   const msgs=[...past,{role:'user',content:T.hist.length?q:pre+q}];
-  try{const r=await AI.text(msgs,{onText:u=>{a.textContent=u.text;T.log.scrollTop=T.log.scrollHeight}});a.innerHTML=md(r.text);T.hist=[...msgs,{role:'assistant',content:r.text}]}catch(e){a.textContent=errMsg(e)}}
+  try{const r=await AI.text(msgs,{onText:u=>{a.textContent=u.text;T.log.scrollTop=T.log.scrollHeight}});a.innerHTML=md(r.text);typeset(a);T.hist=[...msgs,{role:'assistant',content:r.text}]}catch(e){a.textContent=errMsg(e)}}
 function wireListen(btn,L){AI.ready.then(()=>{if(!AI.tts)return;btn.hidden=false;let on=false;
   btn.onclick=async()=>{if(on){try{AI.tts.stop()}catch(e){}return}
     const lines=L.blocks.filter(x=>x.type==='text'||x.type==='callout').map(x=>plain(x.md||x.text)).filter(Boolean).flatMap(s=>s.match(/[\s\S]{1,1900}(\s|$)/g)||[]).map(text=>({text}));
@@ -517,51 +639,84 @@ function wireListen(btn,L){AI.ready.then(()=>{if(!AI.tts)return;btn.hidden=false
 /* ---------- views ---------- */
 function ruler(sc,n,mini){const per=100/n;return h('div',{class:'ruler'+(mini?' mini':''),role:'img','aria-label':`${sc} out of 100`,style:`--s:${sc}`},h('div',{class:'tape'},h('div',{class:'fillr'}),h('div',{class:'cursor'})),mini?null:h('div',{class:'rls'},Array.from({length:n+1},(_,i)=>h('span',{class:'rl',style:`left:${i*per}%`},i===0?1:Math.round(i*per)))))}
 function scribble(){const s=svgEl('svg',{viewBox:'0 0 220 90',class:'scrib','aria-hidden':'true'});s.append(svgEl('path',{pathLength:1,d:'M10 60C30 10 50 10 60 50S90 90 105 45 140 5 150 45 185 85 210 30'}));return s}
+function micFor(ta){const b=h('button',{class:'btn ghost sm mic',type:'button',hidden:true,'aria-pressed':'false'},'Speak');
+  AI.ready.then(()=>{if(AI.dict)b.hidden=false});
+  b.onclick=()=>{const d=AI.dict;if(!d)return;if(Dict.btn===b&&d.active()){d.stop();return}Dict.target=ta;Dict.btn=b;
+    d.start().catch(e=>{if(e&&e.code==='not_granted')document.querySelectorAll('.mic').forEach(x=>x.hidden=true);else if(e&&e.code!=='stopped')toast('Dictation could not start. You can still type.')})};
+  return b}
+/* streaming: pull each finished object out of a JSON array while Claude is still writing the rest */
+function partialItems(text,key){const m=new RegExp('"'+key+'"\\s*:\\s*\\[').exec(text);if(!m)return[];const out=[];let depth=0,start=-1,q=false,bs=false;
+  for(let k=m.index+m[0].length;k<text.length;k++){const ch=text[k];
+    if(q){if(bs)bs=false;else if(ch==='\\')bs=true;else if(ch==='"')q=false;continue}
+    if(ch==='"')q=true;else if(ch==='{'){if(!depth)start=k;depth++}else if(ch==='}'){depth--;if(!depth&&start>=0){try{out.push(JSON.parse(text.slice(start,k+1)))}catch(e){}start=-1}}else if(ch===']'&&!depth)break}
+  return out}
+async function streamItems(prompt,{tier:t='default',key,signal,accept,onItem,onTitle}){let n=0,titled=false;
+  const feed=txt=>{if(onTitle&&!titled){const m=/^\s*\{\s*"title"\s*:\s*"((?:[^"\\]|\\.)*)"/.exec(txt.replace(/^\s*```(?:json)?\s*/,''));if(m){titled=true;try{onTitle(JSON.parse('"'+m[1]+'"'))}catch(e){}}}
+    const items=partialItems(txt,key).filter(accept);while(n<items.length)onItem(items[n++])};
+  try{const j=await AI.json(prompt,{tier:t,signal,onText:u=>feed(u.text)});const items=arr(j&&j[key]).filter(accept);while(n<items.length)onItem(items[n++]);return{json:j,count:n}}
+  catch(e){if(e&&e.code==='invalid_json'&&e.text){feed(e.text);if(n>=4)return{json:null,count:n}}throw e}}
+const isBlock=b=>b&&typeof b==='object'&&(TEACH.includes(b.type)||PRACTICE.includes(b.type));
+const isQ=b=>b&&typeof b==='object'&&PRACTICE.includes(b.type);
 function gen(t){
-  const ac=new AbortController(),count=h('span',{class:'mono'},'0'),err=h('div',{class:'err',hidden:true});
-  show(h('section',{class:'gen','aria-busy':'true'},scribble(),h('h2',{},t.title),h('p',{class:'muted',style:'max-width:52ch'},t.sub),h('p',{class:'note'},count,' characters written so far'),err,h('button',{class:'btn ghost sm',type:'button',onclick:()=>{ac.abort();t.back()}},'Cancel')));
-  AI.json(t.prompt,{tier:t.tier,signal:ac.signal,onChars:n=>{count.textContent=n.toLocaleString()}}).then(j=>{if(!ac.signal.aborted)t.onDone(j)}).catch(e=>{if(ac.signal.aborted)return;console.warn(e);err.hidden=false;err.replaceChildren(h('p',{},errMsg(e)),h('button',{class:'btn sm',type:'button',onclick:()=>gen(t)},'Try again'))});
+  const ac=new AbortController(),count=h('span',{class:'mono'},'0'),err=h('div',{class:'err',hidden:true}),list=h('ol',{class:'gen-list'});let n=0;
+  show(h('section',{class:'gen','aria-busy':'true'},scribble(),h('h2',{},t.title),h('p',{class:'muted',style:'max-width:52ch'},t.sub),h('p',{class:'note'},count,' characters written so far'),list,err,h('button',{class:'btn ghost sm',type:'button',onclick:()=>{ac.abort();t.back()}},'Cancel')));
+  AI.json(t.prompt,{tier:t.tier,signal:ac.signal,onText:u=>{count.textContent=u.text.length.toLocaleString();if(t.key){const it=partialItems(u.text,t.key);while(n<it.length){const x=it[n++];list.append(h('li',{},h('span',{class:'mono note'},`${n}. `),str(x&&x.title)))}}}})
+    .then(j=>{if(!ac.signal.aborted)t.onDone(j)}).catch(e=>{if(ac.signal.aborted)return;console.warn(e);err.hidden=false;err.replaceChildren(h('p',{},errMsg(e)),h('button',{class:'btn sm',type:'button',onclick:()=>gen(t)},'Try again'))});
 }
 async function showHome(){
   setTutor(null);
   const topic=h('input',{type:'text',id:'topic',placeholder:'Chess, Python, music theory, French, poker',autocomplete:'off',maxlength:120});
   const notes=h('textarea',{id:'notes',rows:2,maxlength:600,placeholder:'Optional. For example: I know how the pieces move and want to beat my friends.'});
   const form=h('form',{class:'maker'},h('label',{class:'f'},'What do you want to learn?',topic),h('label',{class:'f'},'Where are you starting from, and what is your goal?',notes),
-    h('div',{class:'chips'},['Chess','Python','Music theory','Spanish','Personal finance','Touch typing'].map(x=>h('button',{type:'button',class:'chip',onclick:()=>{topic.value=x;topic.focus()}},x))),
+    h('div',{class:'chips'},['Chess','Python','Music theory','Spanish','Personal finance','Calculus','Touch typing'].map(x=>h('button',{type:'button',class:'chip',onclick:()=>{topic.value=x;topic.focus()}},x))),
     h('div',{class:'row'},h('button',{class:'btn',type:'submit'},'Build my 1-100'),h('span',{class:'note'},'Claude designs 10 stages in about a minute.')));
   form.onsubmit=e=>{e.preventDefault();const x=topic.value.trim();if(!x){topic.focus();return}createCourse(x,notes.value.trim())};
-  const list=h('div',{class:'cards'},h('p',{class:'note'},'Loading your courses'));
-  const where=h('p',{class:'note'});
-  const tour=h('button',{class:'ccard',type:'button',onclick:showTour},h('span',{class:'eyebrow'},'Sample lesson · chess'),h('span',{class:'t'},'The knight fork'),h('span',{class:'muted'},'Try every lesson mechanic: a whiteboard drawing, a live board puzzle, a coded demo, flashcards and six question types. Only the written answer uses Claude.'));
+  const list=h('div',{class:'cards'},h('p',{class:'note'},'Loading your courses')),where=h('p',{class:'note'}),stats=h('div',{class:'row'});
+  const tour=h('button',{class:'ccard',type:'button',onclick:showTour},h('span',{class:'eyebrow'},'Sample lesson · chess'),h('span',{class:'t'},'The knight fork'),h('span',{class:'muted'},'Try every mechanic: a whiteboard drawing, a board puzzle, a coded demo, a code exercise that runs, a sketch pad, flashcards and ten kinds of practice question. Only grading drawings and written answers uses Claude.'));
   show(h('div',{},
     h('section',{class:'hero'},h('h1',{},'Learn anything from ',h('em',{},'1 to 100'),'.'),
-      h('p',{class:'lede'},'Name a skill. Claude maps it into ten stages, teaches each one on a whiteboard with drawings, live demos and practice, and only raises your number when a checkpoint proves you know it. 100 means fully learned: solid, not mastered.'),
-      h('div',{class:'stack',style:'gap:6px;max-width:560px'},ruler(37,10),h('p',{class:'note'},'Example: a chess course at 37 out of 100.'))),
+      h('p',{class:'lede'},'Name a skill. Claude maps it into ten stages, teaches each one on a whiteboard with drawings, live demos and practice, and only raises your number when a checkpoint proves you know it. Spaced review keeps it from fading. 100 means fully learned: solid, not mastered.'),
+      stats,h('div',{class:'stack',style:'gap:6px;max-width:560px'},ruler(37,10),h('p',{class:'note'},'Example: a chess course at 37 out of 100.'))),
     form,
     h('section',{class:'sec'},h('h2',{},'Your courses'),list,where),
     h('section',{class:'sec'},h('h2',{},'See how a lesson works'),h('div',{class:'cards'},tour))));
-  const cs=await Store.courses().catch(e=>{console.warn(e);return[]});
+  const [cs,p]=await Promise.all([Store.courses().catch(e=>{console.warn(e);return[]}),getProfile().catch(()=>({days:[],last:null}))]);
+  const dues=await Promise.all(cs.map(c=>getBank(c.id).then(dueOf).catch(()=>0)));
   where.textContent=Store.mode==='cloud'?'Progress is saved to your Claude account.':'Progress is saved in this browser only.';
-  list.replaceChildren(...(cs.length?cs.map(c=>{const cur=current(c),sc=score(c);return h('button',{class:'ccard',type:'button',onclick:()=>showCourse(c)},h('span',{class:'eyebrow'},c.topic),h('span',{class:'t'},c.title),h('span',{class:'n'},sc,h('span',{class:'note'},' /100')),ruler(sc,c.stages.length,true),h('span',{class:'note'},cur<c.stages.length?`Stage ${cur+1}: ${c.stages[cur].title}`:'Every stage passed'))}):[h('p',{class:'empty'},'No courses yet. Type a topic above and your first course appears here.')]));
+  const st=streak(p),total=dues.reduce((a,b)=>a+b,0);
+  stats.replaceChildren(...[st?h('span',{class:'pill on'},`${st}-day streak`):null,total?h('span',{class:'pill cur'},`${total} review question${total>1?'s':''} due`):null].filter(Boolean));
+  const rows=cs.map((c,i)=>({c,due:dues[i]})),li=rows.findIndex(r=>r.c.id===p.last);if(li>0)rows.unshift(rows.splice(li,1)[0]);
+  list.replaceChildren(...(rows.length?rows.map(({c,due},i)=>{const cur=current(c),sc=score(c),cont=i===0&&c.id===p.last;
+    return h('button',{class:'ccard'+(cont?' cont':''),type:'button',onclick:()=>showCourse(c)},h('span',{class:'eyebrow'},cont?'Continue · '+c.topic:c.topic),h('span',{class:'t'},c.title),h('span',{class:'n'},sc,h('span',{class:'note'},' /100')),ruler(sc,c.stages.length,true),
+      h('span',{class:'note'},cur<c.stages.length?`Stage ${cur+1}: ${c.stages[cur].title}`:'Every stage passed'),due?h('span',{class:'note',style:'color:var(--accent)'},`${due} due for review`):null)}):[h('p',{class:'empty'},'No courses yet. Type a topic above and your first course appears here.')]));
 }
 function createCourse(topic,notes){
-  gen({title:`Mapping ${topic} from 1 to 100`,sub:'Claude is designing 10 stages, each with 3 lessons and a checkpoint you must pass with 80%.',prompt:coursePrompt(topic,notes),tier:'complex',back:showHome,onDone:j=>{
+  gen({title:`Mapping ${topic} from 1 to 100`,sub:'Claude is designing 10 stages, each with 3 lessons and a checkpoint you must pass with 80%.',prompt:coursePrompt(topic,notes),tier:'complex',key:'stages',back:showHome,onDone:j=>{
     const stages=arr(j&&j.stages).filter(s=>s&&s.title&&arr(s.lessons).length).slice(0,10).map(s=>({title:str(s.title),goal:str(s.goal),benchmark:str(s.benchmark),concepts:arr(s.concepts).map(str).slice(0,8),lessons:arr(s.lessons).slice(0,4).map(l=>typeof l==='string'?{title:l,focus:''}:{title:str(l.title),focus:str(l.focus)})}));
     if(stages.length<3)throw{message:'The course map came back incomplete. Try again.'};
     const c={kind:'course',id:Date.now().toString(36)+Math.random().toString(36).slice(2,6),topic,notes,title:str(j.title)||topic,benchmark:str(j.benchmark)||'Solid, practical competence',stages,
-      prog:stages.map(s=>({done:s.lessons.map(()=>false),passed:false,best:0,last:0,attempts:0,missed:[],review:[],needReview:false})),createdAt:Date.now()};
+      prog:stages.map(s=>({done:s.lessons.map(()=>false),passed:false,best:0,last:0,attempts:0,missed:[],review:[],needReview:false})),stats:{answered:0,first:0},pace:'normal',createdAt:Date.now()};
     save(c);showCourse(c)}});
 }
 function showCourse(c){
-  const sc=score(c),cur=current(c),n=c.stages.length;
+  setLast(c);
+  const sc=score(c),cur=current(c),n=c.stages.length,rev=h('div',{});
   setTutor(`Course: ${c.title} (topic: ${c.topic}). 100 means: ${c.benchmark}. Stages: ${c.stages.map((s,i)=>`${i+1}. ${s.title}`).join('; ')}. The learner is on stage ${Math.min(cur,n-1)+1} with a score of ${sc}/100.`);
   show(h('div',{class:'stack'},
     h('div',{class:'crumbs'},h('button',{class:'link',type:'button',onclick:showHome},'← All courses')),
     h('div',{class:'c-head'},h('div',{},h('p',{class:'eyebrow'},c.topic),h('h1',{},c.title),h('p',{class:'muted'},h('strong',{},'100 means: '),c.benchmark)),h('div',{class:'big','aria-label':`Score ${sc} of 100`},h('span',{class:'num'},sc),h('span',{class:'of'},'/100'))),
-    ruler(sc,n),
-    cur>=n?h('div',{class:'done-bar'},h('p',{},h('strong',{},'You reached 100. '),'Every stage passed. Revisit any lesson to keep it fresh.')):null,
-    h('div',{class:'stages'},c.stages.map((st,i)=>stageRow(c,st,i,cur)))));
+    ruler(sc,n),cur>=n?certificate(c):null,rev,
+    h('div',{class:'stages'},c.stages.map((st,i)=>stageRow(c,st,i,cur))),deleteRow(c)));
+  getBank(c.id).then(b=>{const d=dueOf(b),total=b.items.length;if(!total)return;
+    rev.replaceChildren(h('div',{class:'revbar'},h('p',{},h('strong',{},d?`${d} question${d>1?'s':''} due for review. `:'Nothing due for review. '),h('span',{class:'muted'},`${total} in your review deck. Each comes back just before you would forget it.`)),d?h('button',{class:'btn',type:'button',onclick:()=>showReview(c)},'Review now'):null))}).catch(()=>{});
 }
+function certificate(c){return h('section',{class:'cert'},h('p',{class:'eyebrow'},'Certificate of completion'),h('p',{class:'n'},'100'),h('h2',{},c.title),
+  h('p',{},`Reached 100 on ${new Date(c.completedAt||c.updatedAt||Date.now()).toLocaleDateString()}, passing all ${c.stages.length} stage checkpoints at 80% or higher.`),h('p',{class:'muted'},'Benchmark: '+c.benchmark))}
+function deleteRow(c){const box=h('div',{class:'row',style:'margin-top:24px'});
+  const idle=()=>box.replaceChildren(h('button',{class:'link danger',type:'button',onclick:()=>box.replaceChildren(h('span',{},`Delete “${c.title}” and all its progress? This cannot be undone.`),h('button',{class:'btn sm',type:'button',style:'background:var(--bad);border-color:var(--bad)',onclick:()=>deleteCourse(c)},'Delete course'),h('button',{class:'btn ghost sm',type:'button',onclick:idle},'Keep it'))},'Delete this course'));
+  idle();return box}
+async function deleteCourse(c){const keys=['course_'+c.id,'bank_'+c.id];c.stages.forEach((st,si)=>{st.lessons.forEach((_,li)=>keys.push(`ls_${c.id}_${si}_${li}`));c.prog[si].review.forEach(r=>keys.push(r.key))});
+  await Promise.all(keys.map(k=>Store.del(k).catch(()=>{})));delete banks[c.id];const p=await getProfile().catch(()=>null);if(p&&p.last===c.id){p.last=null;put('profile',p)}toast('Course deleted.');showHome()}
 function stageRow(c,st,i,cur){
   const p=c.prog[i],[lo,hi]=range(c,i),state=p.passed?'passed':i===cur?'current':'locked';
   const pill=h('span',{class:'pill '+({passed:'on',current:'cur',locked:''}[state])},p.passed?`Passed · ${p.best}%`:state==='current'?(p.needReview?'Review needed':'In progress'):'Locked');
@@ -577,69 +732,103 @@ function stageRow(c,st,i,cur){
       st.concepts.length?h('div',{class:'concepts'},st.concepts.map(x=>h('span',{},x))):null,
       h('div',{class:'lessons'},st.lessons.map((L,li)=>row(L.title,L.focus,p.done[li],state==='locked',()=>openLesson(c,i,li))),p.review.map(r=>row(r.title,'Re-teaches what you missed',r.done,false,()=>openLesson(c,i,null,r)))),gate));
 }
-async function openLesson(c,si,li,rv){
-  const key=rv?rv.key:`ls_${c.id}_${si}_${li}`;
-  const cached=await Store.get(key).catch(()=>null);
-  if(cached&&arr(cached.blocks).length)return presentLesson(c,si,li,rv,cached);
-  const st=c.stages[si];
-  gen({title:rv?'Building your review lesson':`Writing “${st.lessons[li].title}”`,sub:rv?'Claude is re-teaching what you missed, in a new way.':`Stage ${si+1}: ${st.title}. Lessons mix explanation, whiteboard drawings, demos and practice.`,
-    prompt:rv?reviewPrompt(c,si):lessonPrompt(c,si,li),tier:'default',back:()=>showCourse(c),onDone:j=>{
-      const L=cleanLesson(j);
+async function openLesson(c,si,li,rv,fresh){
+  setLast(c);
+  const key=rv?rv.key:`ls_${c.id}_${si}_${li}`,st=c.stages[si];
+  if(!fresh){const cached=await Store.get(key).catch(()=>null);if(cached&&arr(cached.blocks).length)return showLesson(cached,lessonOpts(c,si,li,rv))}
+  const ac=new AbortController(),blocks=[];
+  const v=lessonView({...lessonOpts(c,si,li,rv),title:rv?'Review lesson':st.lessons[li].title,streaming:true,onCancel:()=>{ac.abort();showCourse(c)}});
+  streamItems(rv?reviewPrompt(c,si):lessonPrompt(c,si,li),{key:'blocks',signal:ac.signal,accept:isBlock,onTitle:t=>v.setTitle(t),onItem:b=>{blocks.push(b);v.add(b)}})
+    .then(({json})=>{if(ac.signal.aborted)return;if(blocks.length<3)throw{message:'The lesson came back incomplete. Try again.'};
+      const L={kind:'lesson',title:str(json&&json.title)||v.title(),blocks};
       if(rv&&!c.prog[si].review.some(r=>r.key===rv.key)){rv.title=/^review/i.test(L.title)?L.title:'Review: '+L.title;c.prog[si].review.push(rv);save(c)}
-      Store.set(key,JSON.parse(JSON.stringify(L))).catch(e=>console.warn(e));presentLesson(c,si,li,rv,L)}});
+      put(key,L);v.finish(L)})
+    .catch(e=>{if(ac.signal.aborted)return;console.warn(e);v.fail(errMsg(e),()=>openLesson(c,si,li,rv,true))});
 }
 function openReview(c,si){const p=c.prog[si];openLesson(c,si,null,p.review.find(x=>!x.done)||{key:`rv_${c.id}_${si}_${p.attempts}`,title:'Review',done:false})}
-function presentLesson(c,si,li,rv,L){
-  const p=c.prog[si],st=c.stages[si];
-  showLesson(L,{backLabel:'Course',back:()=>showCourse(c),crumb:`${c.title} · Stage ${si+1}: ${st.title}`,topic:c.topic,wasDone:rv?rv.done:p.done[li],
-    ctx:`Course: ${c.title}. Stage ${si+1}: ${st.title} (${st.goal}). Lesson: ${L.title}.\n`+lessonText(L),
+function lessonOpts(c,si,li,rv){const p=c.prog[si],st=c.stages[si];
+  return{backLabel:'Course',back:()=>showCourse(c),crumb:`${c.title} · Stage ${si+1}: ${st.title}`,topic:c.topic,wasDone:rv?rv.done:p.done[li],
+    ctx:`Course: ${c.title}. Stage ${si+1}: ${st.title} (${st.goal}).\n`,
+    onAnswer:(b,ok,first)=>{c.stats=c.stats||{answered:0,first:0};c.stats.answered++;if(first)c.stats.first++;bankAdd(c,si,b,first);markActive()},
     onComplete:()=>{if(rv){rv.done=true;p.needReview=false}else p.done[li]=true;save(c)},
+    onRate:v=>{c.pace=v;save(c)},
+    onRewrite:()=>openLesson(c,si,li,rv,true),
     next:()=>{if(rv)return h('button',{class:'btn',type:'button',onclick:()=>openCheckpoint(c,si)},'Retake the checkpoint');
       const nx=st.lessons.findIndex((_,i)=>!p.done[i]);
       if(nx>=0)return h('button',{class:'btn',type:'button',onclick:()=>openLesson(c,si,nx)},'Next: '+st.lessons[nx].title);
       if(!p.passed&&si===current(c))return h('button',{class:'btn',type:'button',onclick:()=>openCheckpoint(c,si)},'Take the stage checkpoint');
-      return h('button',{class:'btn',type:'button',onclick:()=>showCourse(c)},'Back to the course')}});
+      return h('button',{class:'btn',type:'button',onclick:()=>showCourse(c)},'Back to the course')}};
 }
 const lessonText=L=>L.blocks.map(b=>b.md||b.q||b.prompt||b.caption||'').filter(Boolean).join('\n').slice(0,5000);
-function showLesson(L,o){
-  const ctx={mode:'lesson',topic:o.topic,total:0,resolved:0,report(){ctx.resolved++;upd()}};
-  const els=L.blocks.map(b=>{if(PRACTICE.includes(b.type))ctx.total++;return renderBlock(b,ctx)}).filter(Boolean);
-  const meter=h('span',{class:'note mono'}),bar=h('div',{class:'done-bar',hidden:true});let completed=false;
-  function upd(){meter.textContent=ctx.total?`${ctx.resolved}/${ctx.total} practice done`:'';if(!completed&&ctx.resolved>=ctx.total){completed=true;o.onComplete();bar.hidden=false;bar.replaceChildren(h('p',{},h('strong',{},'Lesson complete. '),h('span',{class:'muted'},'Progress saved.')),o.next())}}
-  setTutor(o.ctx);
-  const listen=h('button',{class:'btn ghost sm',type:'button',hidden:true},'Listen');wireListen(listen,L);
-  show(h('article',{class:'lesson'},
-    h('div',{class:'crumbs'},h('button',{class:'link',type:'button',onclick:o.back},'← '+o.backLabel),o.crumb?h('span',{},o.crumb):null),
-    h('h1',{},L.title),
-    h('div',{class:'tools'},o.wasDone?h('span',{class:'pill on'},'Completed before'):null,meter,h('span',{class:'grow'}),listen,h('button',{class:'btn ghost sm',type:'button',onclick:()=>ask('Explain this lesson a different way, with a new analogy and a fresh example.')},'Explain it differently')),
-    els,bar));
+function lessonView(o){
+  const ctx={mode:'lesson',topic:o.topic,total:0,resolved:0,report(b,ok,g,first){ctx.resolved++;if(o.onAnswer)o.onAnswer(b,ok,first);upd()}};
+  const h1=h('h1',{},o.title||'Lesson'),body=h('div',{class:'lesson-body'}),meter=h('span',{class:'note mono'}),bar=h('div',{class:'done-bar',hidden:true});
+  const listen=h('button',{class:'btn ghost sm',type:'button',hidden:true},'Listen');
+  const rewrite=o.onRewrite?h('button',{class:'btn ghost sm',type:'button',hidden:true,onclick:o.onRewrite},'Rewrite lesson'):null;
+  const writing=o.streaming?h('div',{class:'writing'},scribble(),h('span',{style:'flex:1;min-width:12em'},'Claude is still writing. Start reading while the rest arrives.'),h('button',{class:'link',type:'button',onclick:o.onCancel},'Cancel')):null;
+  let L=null,completed=false;
+  function upd(){meter.textContent=ctx.total?`${ctx.resolved}/${ctx.total} practice done`:'';
+    if(L&&!completed&&ctx.resolved>=ctx.total){completed=true;o.onComplete();bar.hidden=false;
+      const rate=o.onRate?h('div',{class:'rate'},h('span',{class:'muted'},'How was the pace?'),[['faster','Too easy'],['normal','Just right'],['slower','Too hard']].map(([v,t])=>h('button',{class:'btn ghost sm',type:'button',onclick:()=>{o.onRate(v);rate.replaceChildren(h('span',{class:'muted'},v==='normal'?'Thanks. Keeping this pace.':v==='faster'?'Got it. Upcoming lessons will move faster.':'Got it. Upcoming lessons will slow down.'))}},t))):'';
+      bar.replaceChildren(h('p',{},h('strong',{},'Lesson complete. '),h('span',{class:'muted'},'Progress saved.')),o.next(),rate)}}
+  setTutor(o.ctx||null);
+  show(h('article',{class:'lesson'},h('div',{class:'crumbs'},h('button',{class:'link',type:'button',onclick:o.back},'← '+o.backLabel),o.crumb?h('span',{},o.crumb):null),h1,
+    h('div',{class:'tools'},o.wasDone?h('span',{class:'pill on'},'Completed before'):null,meter,h('span',{class:'grow'}),listen,rewrite,h('button',{class:'btn ghost sm',type:'button',onclick:()=>ask('Explain this lesson a different way, with a new analogy and a fresh example.')},'Explain it differently')),
+    body,writing,bar));
   upd();
+  return{add(b){if(PRACTICE.includes(b.type))ctx.total++;const el=renderBlock(b,ctx);if(el){body.append(el);typeset(el)}upd()},
+    setTitle(t){h1.textContent=t},title:()=>h1.textContent,
+    finish(l){L=l;if(writing)writing.remove();h1.textContent=l.title;if(body.isConnected&&T.ctx)T.ctx=(o.ctx||'')+`Lesson: ${l.title}.\n`+lessonText(l);wireListen(listen,l);if(rewrite)rewrite.hidden=false;upd()},
+    fail(msg,retry){if(!writing)return;writing.className='writing err';writing.replaceChildren(h('span',{style:'flex:1;min-width:12em'},msg),h('button',{class:'btn sm',type:'button',onclick:retry},'Try again'))}};
 }
+function showLesson(L,o){const v=lessonView({...o,title:L.title});L.blocks.forEach(v.add);v.finish(L)}
 function openCheckpoint(c,si){
-  gen({title:`Building the stage ${si+1} checkpoint`,sub:'Every attempt gets fresh questions, so a pass means you really know it.',prompt:checkPrompt(c,si),tier:'default',back:()=>showCourse(c),onDone:j=>{
-    const qs=arr(j&&(j.questions||j.blocks)).filter(b=>b&&PRACTICE.includes(b.type)).slice(0,12);
-    if(qs.length<4)throw{message:'The checkpoint came back incomplete. Try again.'};showCheckpoint(c,si,qs)}});
-}
-function showCheckpoint(c,si,qs){
-  setTutor(null,'The tutor is off during checkpoints.');
-  const res=[],[,hi]=range(c,si),n=c.stages.length,prog=h('span',{class:'note mono'},`0/${qs.length} answered`),result=h('section',{class:'result',hidden:true,'aria-live':'polite'});
-  const ctx={mode:'check',topic:c.topic,report:(b,ok,g)=>{res.push({b,ok,g});prog.textContent=`${res.length}/${qs.length} answered`;if(res.length===qs.length)finish()}};
-  const items=qs.map((b,i)=>renderBlock({...b,_label:`Question ${i+1} of ${qs.length}`},ctx));
+  setLast(c);
+  const res=[],qs=[],[,hi]=range(c,si),n=c.stages.length,ac=new AbortController();let ready=false;
+  const prog=h('span',{class:'note mono'}),items=h('div',{class:'lesson-body'}),result=h('section',{class:'result',hidden:true,'aria-live':'polite'});
+  const writing=h('div',{class:'writing'},scribble(),h('span',{style:'flex:1;min-width:12em'},'Claude is writing fresh questions. Start answering while the rest arrive.'),h('button',{class:'link',type:'button',onclick:()=>{ac.abort();showCourse(c)}},'Cancel'));
+  const upd=()=>{prog.textContent=`${res.length}/${qs.length}${ready?'':'+'} answered`;if(ready&&qs.length&&res.length===qs.length)finish()};
+  const ctx={mode:'check',topic:c.topic,report:(b,ok,g)=>{res.push({b,ok,g});bankAdd(c,si,b,ok);markActive();upd()}};
   function finish(){
     const ok=res.filter(r=>r.ok).length,pct=Math.round(100*ok/qs.length),p=c.prog[si],pass=pct>=80;
     p.attempts++;p.last=pct;p.best=Math.max(p.best,pct);
-    if(pass){p.passed=true;p.needReview=false;p.missed=[]}else{p.needReview=true;p.missed=res.filter(r=>!r.ok).map(r=>({concept:str(r.b.concept)||'general',q:str(r.b.q||r.b.prompt).slice(0,300),given:fmtGiven(r.b,r.g)})).slice(0,8)}
+    if(pass){p.passed=true;p.needReview=false;p.missed=[];if(si+1===n)c.completedAt=Date.now()}
+    else{p.needReview=true;p.missed=res.filter(r=>!r.ok).map(r=>({concept:str(r.b.concept)||'general',q:str(r.b.q||r.b.prompt).slice(0,300),given:r.b.type==='sketch'?'(a drawing)':fmtGiven(r.b,r.g)})).slice(0,8)}
     save(c);result.hidden=false;result.className='result '+(pass?'pass':'fail');
     result.replaceChildren(h('p',{class:'pct'},pct+'%'),
       pass?h('h2',{},si+1===n?'You reached 100.':`Stage ${si+1} passed. You are at ${hi}/100.`):h('h2',{},'Not yet. You need 80%.'),
-      pass?h('p',{},si+1===n?'You have finished every stage of this course.':`Next up: ${c.stages[si+1].title}.`):h('p',{},'Your number stays where it is. Claude will re-teach what you missed in a new way, then you get a fresh checkpoint.'),
-      !pass&&p.missed.length?h('div',{},h('strong',{},'You missed:'),h('ul',{},[...new Set(p.missed.map(m=>m.concept))].map(x=>h('li',{},x)))):null,
+      pass?h('p',{},si+1===n?'You have finished every stage of this course. Your certificate is on the course page.':`Next up: ${c.stages[si+1].title}.`):h('p',{},'Your number stays where it is. Claude will re-teach what you missed in a new way, then you get a fresh checkpoint.'),
+      !pass&&p.missed.length?h('div',{},h('strong',{},'You missed:'),h('ul',{},[...new Set(p.missed.map(m=>m.concept))].map(x=>h('li',{},x)))):'',
       h('div',{class:'row'},pass?(si+1<n?h('button',{class:'btn',type:'button',onclick:()=>openLesson(c,si+1,0)},`Start stage ${si+2}`):null):h('button',{class:'btn',type:'button',onclick:()=>openReview(c,si)},'Start the review lesson'),h('button',{class:'btn ghost',type:'button',onclick:()=>showCourse(c)},'Back to the course')));
     result.scrollIntoView({behavior:reduced?'auto':'smooth',block:'center'});
   }
-  show(h('article',{class:'lesson'},h('div',{class:'crumbs'},h('button',{class:'link',type:'button',onclick:()=>showCourse(c)},'← Course'),h('span',{},`${c.title} · Stage ${si+1}`)),
+  setTutor(null,'The tutor is off during checkpoints.');
+  show(h('article',{class:'lesson'},h('div',{class:'crumbs'},h('button',{class:'link',type:'button',onclick:()=>{ac.abort();showCourse(c)}},'← Course'),h('span',{},`${c.title} · Stage ${si+1}`)),
     h('h1',{},`Stage ${si+1} checkpoint`),h('p',{class:'muted'},`${c.stages[si].title}. Score 80% to reach ${hi}/100. Each question gets one answer, and the tutor is off.`),
-    h('div',{class:'tools'},prog),items,result));
+    h('div',{class:'tools'},prog),items,writing,result));
+  upd();
+  streamItems(checkPrompt(c,si),{key:'questions',signal:ac.signal,accept:isQ,onItem:b=>{const el=renderBlock({...b,_label:`Question ${qs.length+1}`},ctx);if(el&&el.matches('.q')){qs.push(b);items.append(el);typeset(el)}upd()}})
+    .then(()=>{if(ac.signal.aborted)return;if(qs.length<4)throw{message:'The checkpoint came back incomplete. Try again.'};ready=true;writing.remove();upd()})
+    .catch(e=>{if(ac.signal.aborted)return;console.warn(e);writing.className='writing err';writing.replaceChildren(h('span',{style:'flex:1;min-width:12em'},errMsg(e)),h('button',{class:'btn sm',type:'button',onclick:()=>openCheckpoint(c,si)},'Start over'))});
+}
+async function showReview(c){
+  const bank=await getBank(c.id),due=bank.items.filter(x=>x.due<=Date.now()).sort((a,z)=>a.due-z.due).slice(0,12);
+  if(!due.length){toast('Nothing is due right now.');return showCourse(c)}
+  setTutor(null,'The tutor is off during review.');
+  let right=0,done=0;
+  const prog=h('span',{class:'note mono'},`0/${due.length} answered`),sum=h('section',{class:'result',hidden:true,'aria-live':'polite'});
+  const ctx={mode:'check',topic:c.topic,report:(b,ok)=>{const it=due[b._i];if(it)rebox(it,ok);if(ok)right++;done++;saveBank(bank);markActive();prog.textContent=`${done}/${due.length} answered`;
+    if(done<due.length)return;
+    const next=bank.items.reduce((m,x)=>Math.min(m,x.due),Infinity);sum.hidden=false;sum.className='result '+(right/due.length>=.8?'pass':'fail');
+    sum.replaceChildren(h('p',{class:'pct'},`${right}/${due.length}`),h('h2',{},right===due.length?'You remembered everything.':'Review done.'),
+      h('p',{},'Questions you get right come back later each time. Missed ones return in a few hours.'+(Number.isFinite(next)?` Next one is due ${new Date(next).toLocaleString([],{weekday:'short',month:'short',day:'numeric',hour:'numeric',minute:'2-digit'})}.`:'')),
+      h('div',{class:'row'},h('button',{class:'btn',type:'button',onclick:()=>showCourse(c)},'Back to the course')));
+    sum.scrollIntoView({behavior:reduced?'auto':'smooth',block:'center'})}};
+  const els=due.map((it,i)=>renderBlock({...it.b,_i:i,_label:`Review ${i+1} of ${due.length} · Stage ${it.si+1}`},ctx)).filter(Boolean);
+  show(h('article',{class:'lesson'},h('div',{class:'crumbs'},h('button',{class:'link',type:'button',onclick:()=>showCourse(c)},'← Course'),h('span',{},c.title)),
+    h('h1',{},'Spaced review'),h('p',{class:'muted'},'Questions from earlier lessons, timed to come back just before you would forget them. This does not change your number.'),
+    h('div',{class:'tools'},prog),h('div',{class:'lesson-body'},els),sum));
+  els.forEach(typeset);
 }
 
 /* ---------- sample lesson (no Claude needed except the written answer) ---------- */
@@ -676,6 +865,9 @@ const TOUR={title:'The knight fork',blocks:[
   {type:'match',q:'Match each piece to its usual value in points.',pairs:[['Pawn','1'],['Knight','3'],['Rook','5'],['Queen','9']],explain:'Forking a rook with a knight wins about 2 points of material, which is often enough to win the game.'},
   {type:'flashcards',cards:[{front:'Fork',back:'One move that attacks two or more pieces at once.'},{front:'Royal fork',back:'A knight fork of the king and queen.'},{front:'Pin',back:'An attack on a piece that cannot move without exposing something more valuable behind it.'}]},
   {type:'free',q:'In your own words: why are knights the most common forking piece?',rubric:'Says that knights jump so their attacks cannot be blocked, and/or that their L-shaped move is easy to overlook, and/or that they attack up to 8 squares in many directions.',explain:'Knights jump, attack in eight directions, and move in a pattern people overlook.'},
+  {type:'num',q:'After the fork on c7, White takes the rook and loses nothing. How many points of material has White won?',answer:5,tol:0,explain:'A rook is worth 5 points, so the swing is \\(5 - 0 = 5\\) points.'},
+  {type:'codeex',lang:'javascript',q:'Write `knightMoves(file, rank)` that returns how many squares a knight can reach from that square on an empty board. Files and ranks go from 0 to 7.',starter:'function knightMoves(file, rank) {\n  // try all 8 jumps and count the ones that stay on the board\n  \n}',tests:[{call:'knightMoves(0, 0)',expect:2},{call:'knightMoves(3, 3)',expect:8},{call:'knightMoves(0, 1)',expect:3},{call:'knightMoves(7, 4)',expect:4}],solution:'function knightMoves(file, rank) {\n  const jumps = [[1,2],[2,1],[-1,2],[-2,1],[1,-2],[2,-1],[-1,-2],[-2,-1]];\n  return jumps.filter(([df, dr]) => {\n    const f = file + df, r = rank + dr;\n    return f >= 0 && f < 8 && r >= 0 && r < 8;\n  }).length;\n}',explain:'Try each of the 8 L-shaped jumps and keep the ones that land on the board.'},
+  {type:'sketch',q:'Sketch a knight fork: draw a knight and arrows to the two enemy pieces it attacks. Label the pieces.',rubric:'One knight with two arrows or lines pointing to two different labeled enemy pieces. Bonus if one of them is the king.',explain:'Any drawing of one knight hitting two labeled targets shows the idea.'},
   {type:'callout',tone:'key',md:'- A fork attacks two targets with one move.\n- Forks with check are the strongest, because the check must be answered first.\n- Before every move, look for squares where your knight would hit two things.'}]};
 function showTour(){showLesson(TOUR,{backLabel:'Home',back:showHome,crumb:'Sample lesson · chess',topic:'Chess',ctx:'Sample chess lesson on knight forks.\n'+lessonText(TOUR),onComplete:()=>{},
   next:()=>h('button',{class:'btn',type:'button',onclick:()=>{showHome().then(()=>{const t=$('#topic');if(t){t.value='Chess';t.focus()}})}},'Build a full chess 1-100')})}
