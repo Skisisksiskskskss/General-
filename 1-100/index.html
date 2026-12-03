@@ -116,7 +116,7 @@ label.f{display:grid;gap:6px;font-weight:600;font-size:14px}
 .lrow.done .ck{background:var(--good);border-color:var(--good);color:var(--surface)}
 .lrow .lt{flex:1;min-width:0;display:grid;gap:2px}
 .concepts{display:flex;flex-wrap:wrap;gap:6px}
-.concepts span{font-size:12px;padding:3px 8px;border-radius:6px;background:var(--accent-soft)}
+.concepts>span{font-size:12px;padding:3px 8px;border-radius:6px;background:var(--accent-soft)}
 /* lesson */
 .lesson{max-width:720px;margin:0 auto;display:grid;gap:22px}
 .crumbs{display:flex;flex-wrap:wrap;gap:8px;align-items:center;font-size:14px;color:var(--muted)}
@@ -141,14 +141,14 @@ figcaption{display:flex;gap:12px;justify-content:space-between;align-items:basel
 .wbf.play .txt{opacity:0;animation:fade .35s ease forwards;animation-delay:var(--d)}
 @keyframes draw{0%{stroke-dashoffset:1;fill-opacity:0}70%{fill-opacity:0}100%{stroke-dashoffset:0}}
 @keyframes fade{to{opacity:1}}
-.board{position:relative;width:min(100%,420px);aspect-ratio:1;border:2px solid var(--pc-b);border-radius:4px;overflow:hidden;margin:0 auto;container-type:inline-size}
+.board{position:relative;width:min(100%,420px);aspect-ratio:1;border:2px solid var(--pc-b);border-radius:4px;overflow:hidden;margin:0 auto}
 .bgrid{display:grid;grid-template-columns:repeat(8,1fr);grid-template-rows:repeat(8,1fr);width:100%;height:100%}
 .sq{position:relative;display:grid;place-items:center;background:var(--sq-l)}
 .sq.d{background:var(--sq-d)}
 .sq.mark::after{content:"";position:absolute;inset:0;background:var(--hl)}
 .sq.sel{box-shadow:inset 0 0 0 4px var(--accent)}
 .bgrid.pick .sq{cursor:pointer}
-.pc{font-size:10cqw;line-height:1;z-index:1;font-family:"Segoe UI Symbol","Noto Sans Symbols 2","DejaVu Sans",serif;user-select:none}
+.pc{font-size:min(8.2vw,42px);line-height:1;z-index:1;font-family:"Segoe UI Symbol","Noto Sans Symbols 2","DejaVu Sans",serif;user-select:none}
 .pc.w{color:var(--pc-w);-webkit-text-stroke:1.3px var(--pc-b)}
 .pc.b{color:var(--pc-b)}
 .rk,.fl{position:absolute;font:600 9px var(--f-mono);font-style:normal;color:var(--pc-b);opacity:.6;z-index:2}
@@ -268,7 +268,36 @@ input.num-in{max-width:14em}
 .stat b{font:800 24px/1 var(--f-display);font-stretch:118%;font-variant-numeric:tabular-nums}
 .stat span{font-size:12px;color:var(--muted)}
 .fb .note{font-size:12px}
-@media (max-width:480px){.pill.save{max-width:9.5em;overflow:hidden;text-overflow:ellipsis}}
+/* intake: the questions Claude asks before designing a course */
+.intake{max-width:720px;margin:0 auto}
+.iq-list{display:grid;gap:14px}
+.iq{background:var(--surface);border:1.5px solid var(--line);border-radius:12px;padding:16px;display:grid;gap:12px;animation:rise .3s ease}
+.iq:focus-within{border-color:var(--ink)}
+.iq-sub{font:600 12px/1 var(--f-body);letter-spacing:.12em;text-transform:uppercase;color:var(--accent);margin-top:10px}
+.copts{display:flex;flex-wrap:wrap;gap:8px}
+.copt{position:relative;display:inline-flex;cursor:pointer}
+.copt input{position:absolute;inset:0;width:100%;height:100%;margin:0;opacity:0;cursor:pointer}
+.copt span{padding:9px 14px;border-radius:99px;border:1.5px solid var(--line-2);background:var(--paper);font:500 14px/1.2 var(--f-body)}
+.copt:hover span{border-color:var(--ink)}
+.copt input:checked+span{background:var(--accent);border-color:var(--accent);color:var(--accent-ink)}
+.copt input:focus-visible+span{outline:2.5px solid var(--accent);outline-offset:2px}
+.copts.scale{display:grid;grid-template-columns:repeat(auto-fit,minmax(44px,1fr));max-width:420px}
+.copts.scale .copt span{width:100%;text-align:center;border-radius:8px;font-family:var(--f-mono)}
+.scale-l{display:flex;justify-content:space-between;gap:12px;max-width:420px}
+.bar{position:sticky;bottom:0;z-index:15;display:flex;flex-wrap:wrap;gap:16px;align-items:center;padding:12px 14px calc(env(safe-area-inset-bottom,0px) + 12px);background:var(--surface);border:1px solid var(--line);border-bottom:0;border-radius:12px 12px 0 0}
+/* concepts colored by first-try accuracy */
+.concepts .sk{font-size:12px;padding:3px 8px;border-radius:6px;background:var(--paper);border:1px dashed var(--line-2);color:var(--muted)}
+.concepts .sk.weak{background:var(--bad-soft);border:1px solid var(--bad);color:var(--ink)}
+.concepts .sk.ok{background:var(--warn-soft);border:1px solid var(--warn);color:var(--ink)}
+.concepts .sk.strong{background:var(--good-soft);border:1px solid var(--good);color:var(--ink)}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+.place{border:1.5px solid var(--ink);background:var(--surface);box-shadow:4px 4px 0 var(--ink)}
+.about{border-top:1.5px solid var(--ink)}
+.about>summary{cursor:pointer;display:flex;flex-wrap:wrap;gap:12px;align-items:baseline;padding:14px 4px;list-style:none}
+.about>summary::-webkit-details-marker{display:none}
+.qa{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:8px 16px;margin:0}
+.qa dt{color:var(--muted);font-size:14px} .qa dd{margin:0;font-weight:600;font-size:14px}
+@media (max-width:520px){.qa{grid-template-columns:minmax(0,1fr);gap:2px}.qa dd{margin-bottom:10px}}
 @media (prefers-reduced-motion:reduce){
   *{animation:none!important;transition:none!important}
   .wbf.play .stk,.scrib path{stroke-dasharray:none;stroke-dashoffset:0}
@@ -362,8 +391,8 @@ Store.del=async k=>{await Store.ready;LS.del(k);mark(k,false);if(Store.db)return
 const clone=v=>JSON.parse(JSON.stringify(v));
 const queues={},vers={},Sync={busy:0,pill:$('#savePill'),warned:false};
 function syncPill(){const p=Sync.pill;if(!p)return;const off=Store.db&&pending().size;p.hidden=false;
-  p.textContent=Sync.busy?'Saving':off?'Not synced · retrying':Store.db?'Saved':'Saved on this device';p.className='pill save'+(Sync.busy?'':off?' off':' on');
-  p.title=off?'Your progress is safe in this browser and will copy to your account when the connection returns.':Store.db?'Saved to your Claude account.':'Saved in this browser.'}
+  p.textContent=Sync.busy?'Saving':off?'Not synced':'Saved';p.className='pill save'+(Sync.busy?'':off?' off':' on');
+  p.title=off?'Your progress is safe in this browser. It copies to your account when the connection returns.':Store.db?'Saved to your Claude account.':'Saved in this browser only.'}
 function put(k,v){const data=clone(v),n=vers[k]=(vers[k]||0)+1,local=LS.set(k,data);if(!local)LS.del(k);if(Store.db&&local)mark(k,true);Sync.busy++;syncPill();
   return queues[k]=(queues[k]||Promise.resolve()).then(async()=>{await Store.ready;if(!Store.db){if(!local)throw{lost:true};return}if(vers[k]!==n)return;
       if(local)mark(k,true);await Store.col().doc(k).set(data);if(vers[k]===n){mark(k,false);if(/^(ls|rv)_/.test(k))LS.del(k)}})
@@ -386,6 +415,15 @@ const TEACH=['section','text','callout','drawing','board','demo','code','table',
 const current=c=>{const i=c.prog.findIndex(p=>!p.passed);return i<0?c.stages.length:i};
 function score(c){const n=c.stages.length,per=100/n;let s=0;for(let i=0;i<n;i++){const p=c.prog[i];if(p.passed){s+=per;continue}const d=p.done.filter(Boolean).length;s+=per*.6*d/Math.max(1,p.done.length);break}return clamp(Math.round(s),1,100)}
 const range=(c,i)=>{const n=c.stages.length;return[Math.round(i*100/n)+1,Math.round((i+1)*100/n)]};
+/* concept mastery: a running first-try accuracy for each stage concept, so weak spots can be found and drilled */
+function conceptName(c,si,raw){const k=norm(raw);if(!k)return null;const order=si!=null&&c.stages[si]?[si,...c.stages.map((_,i)=>i).filter(i=>i!==si)]:c.stages.map((_,i)=>i);
+  for(const i of order){const cs=c.stages[i].concepts,hit=cs.find(x=>norm(x)===k)||cs.find(x=>{const n=norm(x);return n.length>2&&k.length>2&&(n.includes(k)||k.includes(n))});if(hit)return hit}return null}
+function noteConcept(c,si,b,ok){const name=conceptName(c,si,str(b&&b.concept));if(!name)return;const k=norm(name);c.cm=c.cm||{};
+  const e=c.cm[k]||(c.cm[k]={name,n:0,ok:0,m:.5});e.n++;if(ok)e.ok++;e.m=Math.round((e.m*.65+(ok?.35:0))*1000)/1000;e.at=Date.now()}
+const lvl=e=>!e||!e.n?'':e.m>=.8?'strong':e.m>=.55?'ok':'weak';
+function weakConcepts(c){const cur=Math.min(current(c),c.stages.length-1),out=[],seen=new Set();
+  c.stages.forEach((st,si)=>{if(si>cur)return;st.concepts.forEach(x=>{const k=norm(x),e=c.cm&&c.cm[k];if(e&&e.n&&e.ok<e.n&&e.m<.8&&!seen.has(k)){seen.add(k);out.push({concept:x,si,e})}})});
+  return out.sort((a,z)=>a.e.m-z.e.m).slice(0,3)}
 /* spaced review: each answered question goes into a Leitner box; boxes 1-5 come back after 1, 3, 7, 16 and 35 days */
 const DAY=864e5,BOX=[0,1,3,7,16,35],banks={};
 async function getBank(cid){if(banks[cid])return banks[cid];const b=await Store.get('bank_'+cid).catch(()=>null);return banks[cid]=b&&Array.isArray(b.items)?b:{kind:'bank',cid,items:[]}}
@@ -435,17 +473,49 @@ const MATH=`
 Math: write formulas in LaTeX wrapped in \\( \\) for inline or \\[ \\] for display, in any text field (escape the backslashes in JSON, e.g. "\\\\(x^2\\\\)").`;
 const spec=()=>SPEC+(AI.images?SKETCH:'')+MATH;
 const ROLE='You are the teacher inside "1-100", an app that takes a learner from 1 (knows nothing) to 100 (fully learned: solid, practical competence, not mastery) in one topic. The app renders your JSON as an interactive whiteboard lesson.';
-const coursePrompt=(t,notes)=>`You are the curriculum designer inside "1-100", an app that takes a learner from 1 (knows nothing) to 100 (fully learned: solid, practical competence, not mastery) in one topic.
+const INTAKE_TYPES=`Question types (each question is a JSON object):
+- {"id":"short_id","type":"single","q":"...","options":["..."],"other":true} pick one; "other" adds a box for their own answer
+- {"id":"...","type":"multi","q":"...","options":["..."],"other":true} pick any number
+- {"id":"...","type":"number","q":"...","unit":"...","placeholder":"e.g. ..."}
+- {"id":"...","type":"scale","q":"...","min":1,"max":5,"low":"what 1 means","high":"what 5 means"}
+- {"id":"...","type":"text","q":"...","placeholder":"..."}`;
+const COACH='You are the intake coach inside "1-100", an app that takes a learner from 1 (knows nothing) to 100 (fully learned: solid, practical competence, not mastery) in one topic. Before the course is designed, you ask the learner a few quick questions so it fits them exactly.';
+const intakePrompt=(t,notes)=>`${COACH}
 Topic: ${t}
-${notes?`Learner's starting point and goal: ${notes}\n`:''}
-Design exactly 10 stages. Stage k ends at score k*10, so each stage is a real, testable step up. Stage 10 ends at the level of a competent, independent practitioner. Make "benchmark" (what 100 means) concrete and measurable in the topic's own terms: for chess something like "plays at about 700-1000 Elo in rapid on chess.com"; for a language a CEFR level; for programming the kind of program they can build alone.
-Start at 1 even if the learner knows some basics; keep early stages quick, since they can test out of a stage.
+${notes?`The learner wrote: ${notes}\n`:''}
+Write 4-6 questions: the ones a great coach of this exact topic asks a new student in the first five minutes.
+- Their current level in the topic's own measurable terms: rank, rating, Elo, belt, grade, CEFR level, words per minute, personal best, hours played. For a competitive video game, for example: their rank, which characters they play, their best character, and stats like kills, K/D or win rate.
+- What they can already do, and where they get stuck or what beats them.
+- Their concrete goal: a target rank, an exam, a song, a trip, a job.
+- Setup that changes what to teach: platform, version, equipment, main character or class, instrument, dialect, programming language.
+Use the topic's real vocabulary and real options: real character names, real ranks, real belts, real exam names. Prefer "single" and "multi" with real options plus "other": true, so answering takes seconds. Each question asks one thing. Never ask for their name, age, contact details, location or account names. Do not ask "anything else?": the app adds that.
+If you are not sure what the topic is, or it could mean several things, make the first question a "single" asking which one they mean, with your best guesses as options.
+
+${INTAKE_TYPES}
+
+Reply with only JSON, keys in this order: {"understanding":"one short sentence: what you take this topic to be","questions":[...]}`;
+const followPrompt=(t,notes,it)=>`${COACH}
+Topic: ${t}
+${it.understanding?`Topic as understood: ${it.understanding}\n`:''}${notes?`The learner wrote: ${notes}\n`:''}
+The learner answered your first questions:
+${intakeText(it)||'- (they skipped them all)'}
+
+Ask up to 3 follow-up questions, only where an answer leaves something important unclear or opens a branch that changes what the course should teach. For example: they named a main character, so ask which of its moves or matchups give them trouble; they named a target rank, so ask what usually beats them at their current one. If the answers are already enough to design a great course, return an empty list. Do not repeat a question.
+
+${INTAKE_TYPES}
+
+Reply with only JSON: {"questions":[...]}`;
+const coursePrompt=(t,notes,it)=>{const told=intakePairs(it).length>0;return `You are the curriculum designer inside "1-100", an app that takes a learner from 1 (knows nothing) to 100 (fully learned: solid, practical competence, not mastery) in one topic.
+Topic: ${t}
+${it&&it.understanding?`Topic as understood: ${it.understanding}\n`:''}${notes?`Learner's note: ${notes}\n`:''}${told?`What the learner told you:\n${intakeText(it)}\n`:''}
+Design exactly 10 stages. Stage k ends at score k*10, so each stage is a real, testable step up. Stage 10 ends at the level of a competent, independent practitioner. Make "benchmark" (what 100 means) concrete and measurable in the topic's own terms: for chess something like "plays at about 700-1000 Elo in rapid on chess.com"; for a language a CEFR level; for programming the kind of program they can build alone; for a competitive game a rank or a result.
+${told?'Fit the course to this learner: use their setup (their characters, equipment, platform, language) in stage goals, concepts and lesson titles, spend less time on what they already do well, and aim the benchmark at their goal when it fits "fully learned".\n':''}Start at 1 even if the learner knows some basics; keep early stages quick, since they can skip stages with a placement test. Set "startStage" to the stage (1-10) where you think this learner belongs from what they told you, or 1 if unsure.
 Each stage has exactly 3 lessons that build on each other.
 Reply with only JSON:
-{"title":"short course name","benchmark":"what 100 means","stages":[{"title":"...","goal":"one sentence","benchmark":"what the learner can do at the end of this stage, testable","concepts":["3-6 key concepts"],"lessons":[{"title":"...","focus":"one sentence"}]}]}`;
-function courseCtx(c,si){const st=c.stages[si],[lo,hi]=range(c,si);return `Topic: ${c.topic}
-What 100 means: ${c.benchmark}
-${c.notes?`Learner notes: ${c.notes}\n`:''}Stage ${si+1} of ${c.stages.length} (score ${lo}-${hi}): ${st.title}
+{"title":"short course name","benchmark":"what 100 means","startStage":1,"stages":[{"title":"...","goal":"one sentence","benchmark":"what the learner can do at the end of this stage, testable","concepts":["3-6 key concepts"],"lessons":[{"title":"...","focus":"one sentence"}]}]}`};
+function courseCtx(c,si){const st=c.stages[si],[lo,hi]=range(c,si),it=c.intake;return `Topic: ${c.topic}
+${it&&it.understanding?`Topic as understood: ${it.understanding}\n`:''}What 100 means: ${c.benchmark}
+${c.notes?`Learner notes: ${c.notes}\n`:''}${intakePairs(it).length?`About the learner, from their own answers (use their setup, their goal and examples from their world):\n${intakeText(it,900)}\n`:''}Stage ${si+1} of ${c.stages.length} (score ${lo}-${hi}): ${st.title}
 Stage goal: ${st.goal}
 Stage benchmark: ${st.benchmark}
 Concepts: ${st.concepts.join('; ')}
@@ -454,7 +524,34 @@ Earlier stages: ${c.stages.slice(0,si).map(s=>s.title).join('; ')||'none'}
 ${profileLine(c)}`}
 function profileLine(c){const s=c.stats||{},parts=[];if(s.answered>=5)parts.push(`gets ${Math.round(100*s.first/s.answered)}% of practice questions right on the first try (${s.answered} answered)`);
   if(c.pace==='faster')parts.push('says lessons feel too easy: move faster, go deeper and use harder questions');if(c.pace==='slower')parts.push('says lessons feel too hard: use smaller steps, more worked examples and gentler questions');
+  const w=weakConcepts(c).filter(x=>x.e.m<.55);if(w.length)parts.push(`is weakest at ${w.map(x=>x.concept).join(', ')}: weave in a quick refresher where it fits`);
   return parts.length?'Learner profile: '+parts.join('; ')+'.':''}
+const placementPrompt=c=>`${ROLE}
+Topic: ${c.topic}
+${c.intake&&c.intake.understanding?`Topic as understood: ${c.intake.understanding}\n`:''}What 100 means: ${c.benchmark}
+${intakePairs(c.intake).length?`About the learner:\n${intakeText(c.intake,700)}\n`:''}
+Stages:
+${c.stages.map((s,i)=>`${i+1}. ${s.title}: ${s.benchmark} (concepts: ${s.concepts.join('; ')})`).join('\n')}
+
+Write a placement test that finds the first stage this learner has not mastered. For every stage, in order, write 2 questions that someone who truly finished that stage gets right and someone who has not usually gets wrong. The app shows one stage at a time and stops at the first stage with a wrong answer, so write all of stage 1 first, then stage 2, and so on up to stage ${c.stages.length}.
+- Add "stage":<stage number> and "concept":"<one of that stage's concepts, spelled exactly>" to every question.
+- Use only mcq (4 options, one correct), fill, num, order and match, plus boardquiz or codeex when the topic calls for them. No tf, free or sketch: placement answers must be quick and unambiguous.
+- Test application and judgment, not trivia. Keep each question short.
+
+${spec().split('Practice (the learner must answer):')[1]}
+
+Reply with only JSON: {"questions":[...]}`;
+const drillPrompt=(c,weak)=>`${ROLE}
+${courseCtx(c,Math.min(current(c),c.stages.length-1))}
+
+The learner is weakest at these concepts (first-try results so far):
+${weak.map(w=>`- ${w.concept} (stage ${w.si+1}): ${w.e.ok} of ${w.e.n} right`).join('\n')}
+
+Write a short, targeted practice session. One part per concept: a "section" block titled with the concept, one "callout" (tone "tip") with the single idea or trick that fixes the usual mistake, then 2-3 practice blocks of different kinds on exactly that concept, getting harder. Add "concept":"<the concept, spelled exactly as above>" to every practice block. Finish with a part titled "Check yourself": 2 mixed practice blocks and a "key" callout.
+
+${spec()}
+
+Reply with only JSON, keys in this order: {"title":"Weak spots: ...","objectives":["2-3 outcomes, each starting with a verb"],"minutes":8,"blocks":[...]}`;
 const lessonPrompt=(c,si,li)=>{const L=c.stages[si].lessons[li];return `${ROLE}
 ${courseCtx(c,si)}
 
@@ -467,6 +564,7 @@ Structure: the lesson is a series of parts, and every part starts with a "sectio
 Rules:
 - 14-22 blocks in total, counting section blocks. At least one visual (drawing, board or demo). Add a demo whenever playing with the idea builds intuition.
 - At least 6 practice blocks of at least 3 different kinds. Test understanding and application, not trivia. Every "explain" says why.
+- Add "concept":"<the stage concept it practices, spelled exactly as in the Concepts list>" to every practice block.
 - Plain, concrete language at this learner's level, with real examples, real numbers and the topic's real terms. Keep text blocks short: 2-4 short paragraphs at most.
 - Pick block types that fit the topic: codeex for programming, num and LaTeX for math and science, board and boardquiz for chess, drawing for structures and processes, sketch when drawing shows understanding.
 
@@ -495,6 +593,7 @@ ${p.missed.map(m=>`- [${m.concept}] ${m.q} | their answer: ${m.given}`).join('\n
 Write a review lesson that re-teaches exactly these ideas in a different way from a standard explanation: new analogies, a new visual, a worked example, and the specific mistake behind each wrong answer.
 Structure: one part per missed idea, each starting with a "section" block titled with the idea: re-explain it, show it, name the mistake, then 1-2 practice blocks. The last part, titled "Check yourself", has 2 mixed practice blocks and a "key" callout.
 - 10-18 blocks in total, at least one visual, at least 5 practice blocks.
+- Add "concept":"<the concept it practices, spelled exactly as in the Concepts list>" to every practice block.
 
 ${spec()}
 
@@ -732,10 +831,10 @@ function gen(t){
 async function showHome(){
   setTutor(null);
   const topic=h('input',{type:'text',id:'topic',placeholder:'Chess, Python, music theory, French, poker',autocomplete:'off',maxlength:120});
-  const notes=h('textarea',{id:'notes',rows:2,maxlength:600,placeholder:'Optional. For example: I know how the pieces move and want to beat my friends.'});
-  const form=h('form',{class:'maker'},h('label',{class:'f'},'What do you want to learn?',topic),h('label',{class:'f'},'Where are you starting from, and what is your goal?',notes),
+  const notes=h('textarea',{id:'notes',rows:2,maxlength:600,placeholder:'For example: I know how the pieces move and want to beat my friends.'});
+  const form=h('form',{class:'maker'},h('label',{class:'f'},'What do you want to learn?',topic),h('label',{class:'f'},'Anything Claude should know first? (optional)',notes),
     h('div',{class:'chips'},['Chess','Python','Music theory','Spanish','Personal finance','Calculus','Touch typing'].map(x=>h('button',{type:'button',class:'chip',onclick:()=>{topic.value=x;topic.focus()}},x))),
-    h('div',{class:'row'},h('button',{class:'btn',type:'submit'},'Build my 1-100'),h('span',{class:'note'},'Claude designs 10 stages in about a minute.')));
+    h('div',{class:'row'},h('button',{class:'btn',type:'submit'},'Build my 1-100'),h('span',{class:'note'},'Claude asks a few questions about you, then designs 10 stages.')));
   form.onsubmit=e=>{e.preventDefault();const x=topic.value.trim();if(!x){topic.focus();return}createCourse(x,notes.value.trim())};
   const list=h('div',{class:'cards'},h('p',{class:'note'},'Loading your courses')),where=h('p',{class:'note'}),stats=h('div',{class:'row'});
   const fileIn=h('input',{type:'file',accept:'application/json,.json',id:'restoreFile',hidden:true,onchange:e=>{const f=e.target.files&&e.target.files[0];if(f)restore(f);e.target.value=''}});
@@ -749,7 +848,7 @@ async function showHome(){
     h('section',{class:'sec'},h('h2',{},'See how a lesson works'),h('div',{class:'cards'},tour)),
     h('section',{class:'sec'},h('h2',{},'Your progress'),h('p',{class:'muted',style:'max-width:62ch'},'Every answer, finished part and checkpoint question is saved as you go, so you can close the page and pick up exactly where you left off. Download a backup to keep a copy or move your courses to another browser.'),where,
       h('div',{class:'row'},h('button',{class:'btn ghost sm',type:'button',onclick:backup},'Download backup'),h('button',{class:'btn ghost sm',type:'button',onclick:()=>fileIn.click()},'Restore from backup'),fileIn))));
-  const [cs,p]=await Promise.all([Store.courses().catch(e=>{console.warn(e);return[]}),getProfile().catch(()=>({days:[],last:null}))]);
+  const [cs,p]=await Promise.all([Store.courses().then(l=>l.map(track)).catch(e=>{console.warn(e);return[]}),getProfile().catch(()=>({days:[],last:null}))]);
   const dues=await Promise.all(cs.map(c=>getBank(c.id).then(dueOf).catch(()=>0)));
   where.textContent=Store.mode==='cloud'?'Saved to your Claude account, with a copy in this browser in case the connection drops.':'Saved in this browser only. Open the page on claude.ai while signed in to save to your account.';
   const st=streak(p),total=dues.reduce((a,b)=>a+b,0);
@@ -761,34 +860,105 @@ async function showHome(){
 }
 function resumeTitle(c,at){const st=c.stages[at.si];if(!st)return'';if(at.rv){const r=arr(c.prog[at.si].review).find(x=>x.key===at.rv);return r?r.title:''}return st.lessons[at.li]?st.lessons[at.li].title:''}
 function resumeAt(c,at){if(!resumeTitle(c,at))return showCourse(c);if(at.rv)return openLesson(c,at.si,null,c.prog[at.si].review.find(x=>x.key===at.rv));openLesson(c,at.si,at.li)}
-function createCourse(topic,notes){
-  gen({title:`Mapping ${topic} from 1 to 100`,sub:'Claude is designing 10 stages, each with 3 lessons and a checkpoint you must pass with 80%.',prompt:coursePrompt(topic,notes),tier:'complex',key:'stages',back:showHome,onDone:j=>{
+/* intake: before designing a course, Claude asks the questions a good coach asks a new student */
+const IQ=['single','multi','number','scale','text'];
+const isIntakeQ=q=>q&&typeof q==='object'&&IQ.includes(q.type)&&str(q.q).trim().length>0&&(!['single','multi'].includes(q.type)||arr(q.options).filter(x=>str(x).trim()).length>=2);
+function fmtAns(q,v){if(Array.isArray(v))return v.join(', ');if(q.type==='scale')return `${v} on a scale from ${q.min??1} (${str(q.low)||'lowest'}) to ${q.max??5} (${str(q.high)||'highest'})`;return str(v)+(q.type==='number'&&q.unit?' '+str(q.unit):'')}
+const intakePairs=it=>arr(it&&it.questions).map(q=>{const v=it.answers&&it.answers[q.id];return v==null||v===''||(Array.isArray(v)&&!v.length)?null:[plain(q.q),fmtAns(q,v)]}).filter(Boolean);
+const intakeText=(it,max=1400)=>intakePairs(it).map(([q,a])=>`- ${q} ${a}`).join('\n').slice(0,max);
+const EXTRA_Q={id:'extra',type:'text',q:'Anything else Claude should know?',placeholder:'For example: I play on mobile, or I have 20 minutes a day'};
+function intakeCard(q,val){const id='iq'+(++UID),hid=id+'h';let body,read;
+  if(q.type==='single'||q.type==='multi'){const multi=q.type==='multi',opts=[...new Set(arr(q.options).map(x=>str(x).trim()).filter(Boolean))].slice(0,16),prev=(Array.isArray(val)?val:val!=null?[val]:[]).map(str);
+    const labs=opts.map(o=>h('label',{class:'copt'},h('input',{type:multi?'checkbox':'radio',name:id,value:o,checked:prev.includes(o)}),h('span',{},o))),ins=labs.map(l=>l.firstChild);
+    const extra=prev.filter(x=>!opts.includes(x)).join(', '),oth=q.other===false?null:h('input',{type:'text','aria-label':'Your own answer',placeholder:multi?'Other: type your own, separated by commas':'Other: type your own',maxlength:200,value:extra||null});
+    if(oth&&!multi){oth.addEventListener('input',()=>{if(oth.value.trim())ins.forEach(x=>{x.checked=false})});ins.forEach(x=>x.addEventListener('change',()=>{oth.value=''}))}
+    body=h('div',{class:'stack',style:'gap:10px'},h('div',{class:'copts',role:multi?'group':'radiogroup','aria-labelledby':hid},labs),oth);
+    read=()=>{const sel=ins.filter(x=>x.checked).map(x=>x.value),o=oth?oth.value.trim():'';if(!multi)return o||sel[0]||null;const all=[...sel,...o.split(',').map(s=>s.trim()).filter(Boolean)];return all.length?all:null}}
+  else if(q.type==='scale'){const lo=clamp(Math.round(num(q.min??1)),0,10),hi=clamp(Math.round(num(q.max??5)),lo+1,lo+10),ins=[];
+    for(let v=lo;v<=hi;v++)ins.push(h('input',{type:'radio',name:id,value:v,checked:val!=null&&+val===v,'aria-label':String(v)}));
+    body=h('div',{class:'stack',style:'gap:6px'},h('div',{class:'copts scale',role:'radiogroup','aria-labelledby':hid},ins.map(i=>h('label',{class:'copt'},i,h('span',{},i.value)))),q.low||q.high?h('div',{class:'scale-l note'},h('span',{},str(q.low)),h('span',{},str(q.high))):null);
+    read=()=>{const x=ins.find(i=>i.checked);return x?+x.value:null}}
+  else{const isN=q.type==='number',inp=h('input',{type:'text',inputmode:isN?'decimal':null,class:isN?'num-in':null,'aria-labelledby':hid,maxlength:isN?40:300,placeholder:str(q.placeholder)||(isN?'Leave blank if not sure':'Type your answer'),value:val!=null?String(val):null});
+    body=isN&&q.unit?h('div',{class:'row'},inp,h('span',{class:'muted'},str(q.unit))):inp;read=()=>inp.value.trim()||null}
+  return{q,read,el:h('section',{class:'iq'},h('p',{class:'q-text',id:hid},str(q.q)),body)}}
+function showIntake({topic,notes,c}){
+  const edit=!!c;if(edit){topic=c.topic;notes=c.notes}
+  const old=edit&&c.intake&&arr(c.intake.questions).length?c.intake:null,prev=old&&old.answers||{};
+  const cards=[],list=h('div',{class:'iq-list'}),und=h('p',{class:'muted',hidden:true}),writing=h('div',{class:'writing',hidden:true});
+  let understanding=old?str(old.understanding):'',round=1,ac=null,busy=false;
+  const stop=()=>{if(ac)ac.abort()};
+  const extra=intakeCard(EXTRA_Q,prev.extra);list.append(extra.el);
+  const go=h('button',{class:'btn',type:'button',onclick:()=>next()},edit?'Save answers':'Continue');
+  const leave=edit?h('button',{class:'link',type:'button',onclick:()=>{stop();showCourse(c)}},'Cancel'):h('button',{class:'link',type:'button',onclick:()=>build()},'Skip and build now');
+  const setUnd=s=>{understanding=s;und.hidden=!s;und.replaceChildren(h('strong',{},'Claude reads this as: '),s,' ',h('span',{class:'note'},'Not right? Say so in the last box.'))};
+  if(understanding)setUnd(understanding);
+  function add(q){const ids=new Set(cards.map(x=>x.q.id));let id=str(q.id).replace(/\W+/g,'_').slice(0,40)||'q';while(ids.has(id)||id==='extra')id+='_';const cd=intakeCard({...q,id},prev[id]);cards.push(cd);list.insertBefore(cd.el,extra.el)}
+  function collect(){const answers={};for(const cd of [...cards,extra]){const v=cd.read();if(v!=null)answers[cd.q.id]=v}return{understanding,questions:[...cards.map(cd=>cd.q),EXTRA_Q],answers}}
+  function stream(prompt,msg,then){stop();const my=ac=new AbortController();busy=true;writing.hidden=false;writing.className='writing';writing.replaceChildren(scribble(),h('span',{style:'flex:1;min-width:12em'},msg));
+    streamItems(prompt,{key:'questions',signal:my.signal,accept:isIntakeQ,onItem:add,onRaw:t=>{if(understanding)return;const m=/"understanding"\s*:\s*"((?:[^"\\]|\\.)*)"/.exec(t);if(m)try{setUnd(JSON.parse('"'+m[1]+'"'))}catch(e){}}})
+      .then(({count})=>{if(my.signal.aborted)return;busy=false;writing.hidden=true;then(count)})
+      .catch(e=>{if(my.signal.aborted)return;busy=false;console.warn(e);writing.className='writing err';writing.replaceChildren(h('span',{style:'flex:1;min-width:12em'},errMsg(e)),h('button',{class:'btn sm',type:'button',onclick:()=>stream(prompt,msg,then)},'Try again'))})}
+  function next(){
+    if(edit){stop();c.intake=collect();save(c);toast('Saved. Lessons Claude writes from now on will use your answers.');return showCourse(c)}
+    if(round===1&&!busy&&cards.length){round=2;go.textContent='Build my course';
+      const sub=h('p',{class:'iq-sub'},'Follow-up'),n0=cards.length;list.insertBefore(sub,extra.el);
+      stream(followPrompt(topic,notes,collect()),'Claude is reading your answers and may ask a follow-up.',count=>{if(!count){sub.remove();return build()}const f=cards[n0];if(f)f.el.scrollIntoView({behavior:reduced?'auto':'smooth',block:'center'})});return}
+    build()}
+  function build(){stop();buildCourse(topic,notes,collect())}
+  setTutor(null);
+  show(h('div',{class:'intake stack'},
+    h('div',{class:'crumbs'},h('button',{class:'link',type:'button',onclick:()=>{stop();edit?showCourse(c):showHome()}},edit?'← Course':'← Home'),h('span',{},topic)),
+    h('header',{class:'l-head'},h('p',{class:'eyebrow'},edit?'About you':'Step 1 of 2 · About you'),h('h1',{},edit?'What Claude knows about you':`A few questions before Claude maps ${topic}`),
+      h('p',{class:'muted'},edit?'Lessons Claude writes from now on use these answers. Your course map stays the same.':'Your answers decide where the course starts, which examples it uses and what 100 looks like for you. Skip anything you like.'),und),
+    list,writing,h('div',{class:'bar'},go,leave)));
+  if(old){old.questions.filter(q=>q.id!=='extra'&&isIntakeQ(q)).forEach(add);return}
+  stream(intakePrompt(topic,notes),'Claude is writing questions for you. Answer them as they appear.',()=>{});
+}
+function buildCourse(topic,notes,intake){const told=intakePairs(intake).length>0;
+  gen({title:`Mapping ${topic} from 1 to 100`,sub:told?'Claude is designing 10 stages around your answers, each with 3 lessons and a checkpoint you must pass with 80%.':'Claude is designing 10 stages, each with 3 lessons and a checkpoint you must pass with 80%.',prompt:coursePrompt(topic,notes,intake),tier:'complex',key:'stages',back:showHome,onDone:j=>{
     const stages=arr(j&&j.stages).filter(s=>s&&s.title&&arr(s.lessons).length).slice(0,10).map(s=>({title:str(s.title),goal:str(s.goal),benchmark:str(s.benchmark),concepts:arr(s.concepts).map(str).slice(0,8),lessons:arr(s.lessons).slice(0,4).map(l=>typeof l==='string'?{title:l,focus:''}:{title:str(l.title),focus:str(l.focus)})}));
     if(stages.length<3)throw{message:'The course map came back incomplete. Try again.'};
-    const c={kind:'course',id:Date.now().toString(36)+Math.random().toString(36).slice(2,6),topic,notes,title:str(j.title)||topic,benchmark:str(j.benchmark)||'Solid, practical competence',stages,
-      prog:stages.map(s=>({done:s.lessons.map(()=>false),passed:false,best:0,last:0,attempts:0,missed:[],review:[],needReview:false})),stats:{answered:0,first:0},pace:'normal',createdAt:Date.now()};
-    save(c);showCourse(c)}});
+    const c=track({kind:'course',id:Date.now().toString(36)+Math.random().toString(36).slice(2,6),topic,notes,intake:intake&&(told||intake.understanding)?intake:null,title:str(j.title)||topic,benchmark:str(j.benchmark)||'Solid, practical competence',stages,
+      prog:stages.map(s=>({done:s.lessons.map(()=>false),passed:false,best:0,last:0,attempts:0,missed:[],review:[],needReview:false})),stats:{answered:0,first:0},pace:'normal',suggest:clamp(Math.round(num(j.startStage))||1,1,stages.length),createdAt:Date.now()});
+    save(c);showCourse(c);if(c.suggest<=1)prefetch(c,0,0)}});
 }
+function createCourse(topic,notes){showIntake({topic,notes})}
+/* one live copy of each course per page, so background lesson writers and the page never save over each other */
+const live={};
+function track(c){const o=live[c.id];if(!o)return live[c.id]=c;if(o!==c&&(c.updatedAt||0)>(o.updatedAt||0))Object.assign(o,c);return o}
 function showCourse(c){
-  setLast(c);
+  c=track(c);setLast(c);
   const sc=score(c),cur=current(c),n=c.stages.length,rev=h('div',{}),res=h('div',{});
-  setTutor(`Course: ${c.title} (topic: ${c.topic}). 100 means: ${c.benchmark}. Stages: ${c.stages.map((s,i)=>`${i+1}. ${s.title}`).join('; ')}. The learner is on stage ${Math.min(cur,n-1)+1} with a score of ${sc}/100.`);
+  setTutor(`Course: ${c.title} (topic: ${c.topic}). 100 means: ${c.benchmark}. Stages: ${c.stages.map((s,i)=>`${i+1}. ${s.title}`).join('; ')}. The learner is on stage ${Math.min(cur,n-1)+1} with a score of ${sc}/100.${intakePairs(c.intake).length?'\nAbout the learner:\n'+intakeText(c.intake,600):''}`);
   show(h('div',{class:'stack'},
     h('div',{class:'crumbs'},h('button',{class:'link',type:'button',onclick:showHome},'← All courses')),
     h('div',{class:'c-head'},h('div',{},h('p',{class:'eyebrow'},c.topic),h('h1',{},c.title),h('p',{class:'muted'},h('strong',{},'100 means: '),c.benchmark)),h('div',{class:'big','aria-label':`Score ${sc} of 100`},h('span',{class:'num'},sc),h('span',{class:'of'},'/100'))),
-    ruler(sc,n),cur>=n?certificate(c):null,res,rev,
-    h('div',{class:'stages'},c.stages.map((st,i)=>stageRow(c,st,i,cur))),deleteRow(c)));
+    ruler(sc,n),cur>=n?certificate(c):null,placeBar(c),res,rev,weakBar(c),
+    h('div',{class:'stages'},c.stages.map((st,i)=>stageRow(c,st,i,cur))),aboutYou(c),deleteRow(c)));
   getProfile().then(p=>{const at=p.at&&p.at.cid===c.id?p.at:null,t=at&&resumeTitle(c,at);if(t)res.replaceChildren(h('div',{class:'revbar'},h('p',{},h('strong',{},'Pick up where you left off. '),h('span',{class:'muted'},t)),h('button',{class:'btn',type:'button',onclick:()=>resumeAt(c,at)},'Resume lesson')))}).catch(()=>{});
   getBank(c.id).then(b=>{const d=dueOf(b),total=b.items.length;if(!total)return;
     rev.replaceChildren(h('div',{class:'revbar'},h('p',{},h('strong',{},d?`${d} question${d>1?'s':''} due for review. `:'Nothing due for review. '),h('span',{class:'muted'},`${total} in your review deck. Each comes back just before you would forget it.`)),d?h('button',{class:'btn',type:'button',onclick:()=>showReview(c)},'Review now'):null))}).catch(()=>{});
+  prefetchCurrent(c);
 }
+const untouched=c=>!c.placement&&!c.prog.some(p=>p.passed||p.done.some(Boolean));
+function placeBar(c){if(!untouched(c))return null;const s=c.suggest||1;
+  return h('div',{class:'revbar place'},h('p',{},h('strong',{},s>1?`From your answers, you may already be around stage ${s}. `:'Already know some of this? '),h('span',{class:'muted'},'Take a short placement test: prove a stage and you skip it. The test stops at the first stage you miss.')),
+    h('div',{class:'row'},h('button',{class:s>1?'btn':'btn ghost',type:'button',onclick:()=>openPlacement(c)},'Take the placement test'),h('button',{class:'link',type:'button',onclick:()=>{c.placement={skipped:true,date:Date.now()};save(c);showCourse(c)}},'Start from 1')))}
+function weakBar(c){const w=weakConcepts(c);if(!w.length||w[0].e.m>=.55)return null;
+  return h('div',{class:'revbar'},h('p',{},h('strong',{},'Weak spots: '),w.map(x=>x.concept).join(', '),'. ',h('span',{class:'muted'},'A short drill on exactly these. In each stage, concepts show green when strong, amber when getting there and red when weak.')),h('button',{class:'btn ghost',type:'button',onclick:()=>openDrill(c)},'Practice weak spots'))}
+function aboutYou(c){const it=c.intake,pairs=intakePairs(it);
+  return h('details',{class:'about'},h('summary',{},h('h3',{},'About you'),h('span',{class:'note'},pairs.length?`${pairs.length} answer${pairs.length>1?'s':''} Claude uses in every lesson`:'Claude knows nothing about you yet')),
+    h('div',{class:'stack',style:'gap:12px;padding:4px 4px 8px'},it&&it.understanding?h('p',{class:'muted'},h('strong',{},'Topic: '),it.understanding):null,
+      pairs.length?h('dl',{class:'qa'},pairs.map(([q,a])=>[h('dt',{},q),h('dd',{},a)])):h('p',{class:'muted'},'Answer a few questions so every lesson fits your level, your setup and your goal.'),
+      h('div',{class:'row'},h('button',{class:'btn ghost sm',type:'button',onclick:()=>showIntake({c})},pairs.length?'Update your answers':'Answer a few questions'))))}
+function skChip(c,x){const e=c.cm&&c.cm[norm(x)],l=lvl(e);return h('span',{class:'sk'+(l?' '+l:''),title:e&&e.n?`${e.ok} of ${e.n} right first try`:'Not practiced yet'},x,h('span',{class:'sr'},l?`, ${{strong:'strong',ok:'getting there',weak:'weak'}[l]}`:''))}
 function certificate(c){return h('section',{class:'cert'},h('p',{class:'eyebrow'},'Certificate of completion'),h('p',{class:'n'},'100'),h('h2',{},c.title),
   h('p',{},`Reached 100 on ${new Date(c.completedAt||c.updatedAt||Date.now()).toLocaleDateString()}, passing all ${c.stages.length} stage checkpoints at 80% or higher.`),h('p',{class:'muted'},'Benchmark: '+c.benchmark))}
 function deleteRow(c){const box=h('div',{class:'row',style:'margin-top:24px'});
   const idle=()=>box.replaceChildren(h('button',{class:'link danger',type:'button',onclick:()=>box.replaceChildren(h('span',{},`Delete “${c.title}” and all its progress? This cannot be undone.`),h('button',{class:'btn sm',type:'button',style:'background:var(--bad);border-color:var(--bad)',onclick:()=>deleteCourse(c)},'Delete course'),h('button',{class:'btn ghost sm',type:'button',onclick:idle},'Keep it'))},'Delete this course'));
   idle();return box}
 const courseKeys=c=>{const k=['course_'+c.id,'bank_'+c.id];c.stages.forEach((st,si)=>{st.lessons.forEach((_,li)=>k.push(`ls_${c.id}_${si}_${li}`));arr(c.prog[si].review).forEach(r=>k.push(r.key))});return k};
-async function deleteCourse(c){await Promise.all(courseKeys(c).map(k=>Store.del(k).catch(()=>{})));delete banks[c.id];
+async function deleteCourse(c){await Promise.all(courseKeys(c).map(k=>Store.del(k).catch(()=>{})));delete banks[c.id];delete live[c.id];
   const p=await getProfile().catch(()=>null);if(p&&p.last===c.id){p.last=null;p.at=null;put('profile',p)}toast('Course deleted.');showHome()}
 /* backup: every course, lesson, review deck and the profile in one JSON file; restore writes them back */
 async function backup(){
@@ -802,12 +972,12 @@ const okDoc=(k,v)=>/^(course|bank|ls|rv)_[\w-]+$|^profile$/.test(k)&&v&&typeof v
 async function restore(f){
   try{const j=JSON.parse(await f.text());if(!j||j.app!=='1-100'||!j.docs||typeof j.docs!=='object')throw 0;
     const docs=Object.entries(j.docs).filter(([k,v])=>okDoc(k,v));if(!docs.length)throw 0;
-    await Promise.all(docs.map(([k,v])=>put(k,v)));for(const k in banks)delete banks[k];profile=null;
+    await Promise.all(docs.map(([k,v])=>put(k,v)));for(const k in banks)delete banks[k];for(const k in live)delete live[k];profile=null;
     const n=docs.filter(([k])=>k.startsWith('course_')).length;toast(`Restored ${n} course${n===1?'':'s'} from the backup.`);showHome()}
   catch(e){console.warn(e);toast('That file is not a 1-100 backup.')}}
 function stageRow(c,st,i,cur){
   const p=c.prog[i],[lo,hi]=range(c,i),state=p.passed?'passed':i===cur?'current':'locked';
-  const pill=h('span',{class:'pill '+({passed:'on',current:'cur',locked:''}[state])},p.passed?`Passed · ${p.best}%`:state==='current'?(p.needReview?'Review needed':'In progress'):'Locked');
+  const pill=h('span',{class:'pill '+({passed:'on',current:'cur',locked:''}[state])},p.passed?(p.placed?'Placed out':`Passed · ${p.best}%`):state==='current'?(p.needReview?'Review needed':'In progress'):'Locked');
   const row=(title,sub,done,dis,fn)=>h('button',{class:'lrow'+(done?' done':''),type:'button',disabled:dis,onclick:fn},h('span',{class:'ck','aria-hidden':'true'},done?'✓':''),h('span',{class:'lt'},h('strong',{},title),sub?h('span',{class:'note'},sub):null));
   let gate=null;
   if(state==='current'){
@@ -818,32 +988,62 @@ function stageRow(c,st,i,cur){
   return h('details',{class:'stage '+state,open:state==='current'},
     h('summary',{},h('span',{class:'rng'},`${lo}-${hi}`),h('h3',{},st.title),pill),
     h('div',{class:'st-body'},st.goal?h('p',{},st.goal):null,st.benchmark?h('p',{class:'muted'},h('strong',{},'You will be able to: '),st.benchmark):null,
-      st.concepts.length?h('div',{class:'concepts'},st.concepts.map(x=>h('span',{},x))):null,
+      st.concepts.length?h('div',{class:'concepts'},st.concepts.map(x=>skChip(c,x))):null,
       h('div',{class:'lessons'},st.lessons.map((L,li)=>{const lp=!p.done[li]&&p.lp&&p.lp['l'+li];return row(L.title,lp?`In progress · part ${lp.step+1}`:L.focus,p.done[li],state==='locked',()=>openLesson(c,i,li))}),p.review.map(r=>row(r.title,'Re-teaches what you missed',r.done,false,()=>openLesson(c,i,null,r)))),gate));
 }
+/* Lessons are written by jobs that keep running in the background: leaving a lesson mid-write never wastes it,
+   and the next lesson is written while you study this one. */
+const jobs={};
+function runJob(key,prompt,{fallback,onDone}={}){
+  const j=jobs[key]={key,id:Math.random().toString(36).slice(2,10),blocks:[],title:'',objectives:null,L:null,err:null,subs:new Set(),ac:new AbortController()};
+  const emit=(ev,x)=>[...j.subs].forEach(s=>{try{if(s[ev])s[ev](x)}catch(e){console.warn(e)}});let meta=false;
+  streamItems(prompt,{key:'blocks',signal:j.ac.signal,accept:isBlock,onTitle:t=>{j.title=t;emit('title',t)},onItem:b=>{j.blocks.push(b);emit('add',b)},
+    onRaw:t=>{if(meta)return;const m=/"objectives"\s*:\s*(\[[^\]]*\])/.exec(t);if(m){meta=true;try{j.objectives=JSON.parse(m[1]);emit('meta',j.objectives)}catch(e){}}}})
+    .then(({json})=>{if(j.ac.signal.aborted)return;if(j.blocks.length<3)throw{message:'The lesson came back incomplete. Try again.'};
+      j.L={kind:'lesson',gen:j.id,title:str(json&&json.title)||j.title||fallback||'Lesson',objectives:arr(json&&json.objectives||j.objectives).map(str).slice(0,5),minutes:clamp(Math.round(num(json&&json.minutes)),0,90),blocks:j.blocks};
+      if(jobs[key]===j)delete jobs[key];if(onDone)onDone(j.L);emit('finish',j.L)})
+    .catch(e=>{if(j.ac.signal.aborted)return;console.warn(e);if(jobs[key]===j)delete jobs[key];j.err=e;emit('fail',e)});
+  return j}
+/* show a job in a lesson view: replay what is written so far, then follow along */
+function attach(j,v,retry,after){
+  const sub={},on=(k,f)=>{sub[k]=x=>{if(!v.alive()){j.subs.delete(sub);return}f(x)}};
+  on('add',b=>v.add(b));on('title',t=>v.setTitle(t));on('meta',o=>v.meta(o));
+  on('finish',L=>{j.subs.delete(sub);v.finish(L);if(after)after(L)});on('fail',e=>{j.subs.delete(sub);v.fail(errMsg(e),retry)});
+  if(j.title)v.setTitle(j.title);if(j.objectives)v.meta(j.objectives);j.blocks.forEach(b=>v.add(b));
+  if(j.L)sub.finish(j.L);else if(j.err)sub.fail(j.err);else j.subs.add(sub)}
+function lessonJob(c,si,li,rv,fresh){const key=rv?rv.key:`ls_${c.id}_${si}_${li}`,old=jobs[key];
+  if(old&&!fresh)return old;if(old){old.ac.abort();delete jobs[key]}
+  return runJob(key,rv?reviewPrompt(c,si):lessonPrompt(c,si,li),{fallback:rv?'Review lesson':c.stages[si].lessons[li].title,onDone:L=>{
+    if(rv){const p=c.prog[si];if(!p.review.some(r=>r.key===rv.key)){p.review.push({key:rv.key,title:/^review/i.test(L.title)?L.title:'Review: '+L.title,done:false});save(c)}}
+    put(key,L)}})}
+const cached=key=>Store.get(key).then(L=>L&&arr(L.blocks).length?L:null).catch(()=>null);
+async function prefetch(c,si,li){const key=`ls_${c.id}_${si}_${li}`;await AI.ready;
+  if(!AI.s||jobs[key]||Object.keys(jobs).length>=2||!c.stages[si]||!c.stages[si].lessons[li]||c.prog[si].done[li])return;
+  if(await cached(key)||jobs[key])return;lessonJob(c,si,li,null,false)}
+async function prefetchReview(c,si){const p=c.prog[si],key=`rv_${c.id}_${si}_${p.attempts}`;await AI.ready;
+  if(!AI.s||!p.needReview||p.review.some(r=>!r.done)||jobs[key]||Object.keys(jobs).length>=2)return;
+  if(await cached(key)||jobs[key])return;lessonJob(c,si,null,{key,title:'Review',done:false},false)}
+function prefetchAfter(c,si,li,rv){if(rv)return;const p=c.prog[si],nx=c.stages[si].lessons.findIndex((_,i)=>i>li&&!p.done[i]);if(nx>=0)prefetch(c,si,nx)}
+function prefetchCurrent(c){const si=current(c);if(si>=c.stages.length||(untouched(c)&&(c.suggest||1)>1))return;const p=c.prog[si];
+  if(p.needReview)return prefetchReview(c,si);const li=p.done.findIndex(d=>!d);if(li>=0)prefetch(c,si,li)}
 async function openLesson(c,si,li,rv,fresh){
-  const p=c.prog[si],lkey=rv?rv.key:'l'+li,key=rv?rv.key:`ls_${c.id}_${si}_${li}`,st=c.stages[si];
+  const p=c.prog[si],lkey=rv?rv.key:'l'+li,key=rv?rv.key:`ls_${c.id}_${si}_${li}`,lp=p.lp&&p.lp[lkey];
   setLast(c,{si,li,rv:rv?rv.key:null});
-  if(!fresh){const cached=await Store.get(key).catch(()=>null);if(cached&&arr(cached.blocks).length)return showLesson(cached,lessonOpts(c,si,li,rv))}
-  if(p.lp&&p.lp[lkey]){delete p.lp[lkey];saveSoon(c)}
-  const ac=new AbortController(),blocks=[];let metaDone=false;
-  const v=lessonView({...lessonOpts(c,si,li,rv),saved:null,title:rv?'Review lesson':st.lessons[li].title,streaming:true,onCancel:()=>{ac.abort();showCourse(c)}});
-  streamItems(rv?reviewPrompt(c,si):lessonPrompt(c,si,li),{key:'blocks',signal:ac.signal,accept:isBlock,onTitle:t=>v.setTitle(t),onItem:b=>{blocks.push(b);v.add(b)},
-    onRaw:t=>{if(metaDone)return;const m=/"objectives"\s*:\s*(\[[^\]]*\])/.exec(t);if(m){metaDone=true;try{v.meta(JSON.parse(m[1]))}catch(e){}}}})
-    .then(({json})=>{if(ac.signal.aborted)return;if(blocks.length<3)throw{message:'The lesson came back incomplete. Try again.'};
-      const L={kind:'lesson',title:str(json&&json.title)||v.title(),objectives:arr(json&&json.objectives).map(str).slice(0,5),minutes:clamp(Math.round(num(json&&json.minutes)),0,90),blocks};
-      if(rv&&!p.review.some(r=>r.key===rv.key)){rv.title=/^review/i.test(L.title)?L.title:'Review: '+L.title;p.review.push(rv);save(c)}
-      put(key,L);v.finish(L)})
-    .catch(e=>{if(ac.signal.aborted)return;console.warn(e);v.fail(errMsg(e),()=>openLesson(c,si,li,rv,true))});
+  if(!fresh&&!jobs[key]){const L=await cached(key);
+    if(L&&!jobs[key]){showLesson(L,lessonOpts(c,si,li,rv,L.gen,lp&&(lp.gen==null||lp.gen===L.gen)?lp:null));return prefetchAfter(c,si,li,rv)}}
+  const j=lessonJob(c,si,li,rv,fresh),saved=lp&&lp.gen===j.id?lp:null;
+  if(lp&&!saved){delete p.lp[lkey];saveSoon(c)}
+  const v=lessonView({...lessonOpts(c,si,li,rv,j.id,saved),title:rv?'Review lesson':c.stages[si].lessons[li].title,streaming:true,onCancel:()=>{j.ac.abort();if(jobs[key]===j)delete jobs[key];showCourse(c)}});
+  attach(j,v,()=>openLesson(c,si,li,rv,true),()=>prefetchAfter(c,si,li,rv));
 }
 function openReview(c,si){const p=c.prog[si];openLesson(c,si,null,p.review.find(x=>!x.done)||{key:`rv_${c.id}_${si}_${p.attempts}`,title:'Review',done:false})}
-function lessonOpts(c,si,li,rv){const p=c.prog[si],st=c.stages[si],lkey=rv?rv.key:'l'+li;
+function lessonOpts(c,si,li,rv,gen,saved){const p=c.prog[si],st=c.stages[si],lkey=rv?rv.key:'l'+li,R=()=>p.review.find(x=>x.key===lkey)||rv;
   return{backLabel:'Course',back:()=>showCourse(c),crumb:c.title,eyebrow:rv?`Stage ${si+1} · Review lesson`:`Stage ${si+1} · Lesson ${li+1} of ${st.lessons.length}`,topic:c.topic,
-    wasDone:rv?rv.done:p.done[li],saved:p.lp&&p.lp[lkey],
-    ctx:`Course: ${c.title}. Stage ${si+1}: ${st.title} (${st.goal}).\n`,
-    onProgress:s=>{p.lp=p.lp||{};p.lp[lkey]={step:s.step,ans:{...s.ans}};saveSoon(c)},
-    onAnswer:(b,ok,first)=>{c.stats=c.stats||{answered:0,first:0};c.stats.answered++;if(first)c.stats.first++;bankAdd(c,si,b,first);markActive()},
-    onComplete:()=>{if(rv){rv.done=true;p.needReview=false}else p.done[li]=true;if(p.lp)delete p.lp[lkey];setLast(c,null);save(c)},
+    wasDone:rv?!!R().done:!!p.done[li],saved,
+    ctx:`Course: ${c.title}. Stage ${si+1}: ${st.title} (${st.goal}).\n${intakePairs(c.intake).length?'About the learner:\n'+intakeText(c.intake,500)+'\n':''}`,
+    onProgress:s=>{p.lp=p.lp||{};p.lp[lkey]={step:s.step,ans:{...s.ans},gen};saveSoon(c)},
+    onAnswer:(b,ok,first)=>{c.stats=c.stats||{answered:0,first:0};c.stats.answered++;if(first)c.stats.first++;noteConcept(c,si,b,first);bankAdd(c,si,b,first);markActive();saveSoon(c)},
+    onComplete:()=>{if(rv){R().done=true;p.needReview=false}else p.done[li]=true;if(p.lp)delete p.lp[lkey];setLast(c,null);save(c)},
     onRate:v=>{c.pace=v;save(c)},
     onRewrite:()=>openLesson(c,si,li,rv,true),
     next:()=>{if(rv)return h('button',{class:'btn',type:'button',onclick:()=>openCheckpoint(c,si)},'Retake the checkpoint');
@@ -851,6 +1051,53 @@ function lessonOpts(c,si,li,rv){const p=c.prog[si],st=c.stages[si],lkey=rv?rv.ke
       if(nx>=0)return h('button',{class:'btn',type:'button',onclick:()=>openLesson(c,si,nx)},'Next: '+st.lessons[nx].title);
       if(!p.passed&&si===current(c))return h('button',{class:'btn',type:'button',onclick:()=>openCheckpoint(c,si)},'Take the stage checkpoint');
       return h('button',{class:'btn',type:'button',onclick:()=>showCourse(c)},'Back to the course')}};
+}
+/* weak-spot drill: a short generated session on the learner's three weakest concepts */
+function conceptStage(c,x){const k=norm(conceptName(c,null,x)||x),i=c.stages.findIndex(s=>s.concepts.some(y=>norm(y)===k));return i<0?Math.min(current(c),c.stages.length-1):i}
+function openDrill(c){const weak=weakConcepts(c);if(!weak.length){toast('No weak spots right now.');return showCourse(c)}
+  const key='drill_'+c.id,j=jobs[key]||runJob(key,drillPrompt(c,weak),{fallback:'Weak-spot practice'});
+  const v=lessonView({backLabel:'Course',back:()=>showCourse(c),crumb:c.title,eyebrow:'Weak-spot practice',topic:c.topic,title:'Weak-spot practice',streaming:true,
+    ctx:`Course: ${c.title}. Weak-spot practice on: ${weak.map(w=>w.concept).join('; ')}.\n`,
+    onCancel:()=>{j.ac.abort();if(jobs[key]===j)delete jobs[key];showCourse(c)},
+    onAnswer:(b,ok,first)=>{c.stats=c.stats||{answered:0,first:0};c.stats.answered++;if(first)c.stats.first++;const si=conceptStage(c,str(b.concept));noteConcept(c,si,b,first);bankAdd(c,si,b,first);markActive();saveSoon(c)},
+    onComplete:()=>{c.drills=(c.drills||0)+1;save(c)},
+    next:()=>h('div',{class:'row'},weakConcepts(c).some(w=>w.e.m<.55)?h('button',{class:'btn',type:'button',onclick:()=>openDrill(c)},'Another round'):null,h('button',{class:'btn ghost',type:'button',onclick:()=>showCourse(c)},'Back to the course'))});
+  attach(j,v,()=>openDrill(c))}
+/* placement: two questions per stage, easiest first; the first stage with a miss is where the course starts */
+const PLACE=['mcq','fill','num','order','match','boardquiz','codeex'];
+function openPlacement(c){
+  const n=c.stages.length,ac=new AbortController(),G=c.stages.map((_,si)=>({si,qs:0,res:[],el:null,body:null,closed:false}));let cur=0,ready=false,done=false;
+  const list=h('div',{class:'parts'}),prog=h('span',{class:'note mono'}),result=h('section',{class:'result',hidden:true,'aria-live':'polite'});
+  const writing=h('div',{class:'writing'},scribble(),h('span',{style:'flex:1;min-width:12em'},'Claude is writing questions from easy to hard. Start answering while the rest arrive.'),h('button',{class:'link',type:'button',onclick:()=>{ac.abort();showCourse(c)}},'Cancel'));
+  const ctx={mode:'check',topic:c.topic,report:(b,ok)=>{const g=G[b._si];g.res.push(ok);bankAdd(c,b._si,b,ok);noteConcept(c,b._si,b,ok);markActive();step()}};
+  function addQ(b){if(done)return;const si=clamp(Math.round(num(b.stage))-1,0,n-1);for(let k=0;k<si;k++)G[k].closed=true;const g=G[si];if(g.closed||g.qs>=3)return;
+    if(!g.el){g.body=h('div',{class:'part-body'});g.el=h('section',{class:'part',hidden:si>cur},h('div',{class:'part-h'},h('span',{class:'part-n'},si+1),h('h2',{},c.stages[si].title)),g.body);list.append(g.el)}
+    const el=renderBlock({...b,_si:si,_label:`Stage ${si+1} · Question ${g.qs+1}`},ctx);if(!el||!el.matches('.q'))return;g.qs++;g.body.append(el);typeset(el);step()}
+  function step(){if(done)return;
+    while(cur<n){const g=G[cur];prog.textContent=`Testing stage ${cur+1} of ${n}`;
+      if(g.res.length<g.qs||(!g.closed&&!ready))return;
+      if(!g.qs||g.res.some(x=>!x))return finish(cur);
+      g.el.classList.add('done');cur++;const nx=G[cur];if(nx&&nx.el){nx.el.hidden=false;nx.el.scrollIntoView({behavior:reduced?'auto':'smooth',block:'start'})}}
+    finish(n)}
+  function finish(k){done=true;ac.abort();writing.remove();prog.textContent=`Placement done: ${k} of ${n} stages proved`;
+    for(let i=0;i<k;i++){const p=c.prog[i];if(!p.passed){p.passed=true;p.placed=true;p.best=Math.max(p.best,100);p.needReview=false}}
+    c.placement={at:k,date:Date.now()};if(k>=n)c.completedAt=Date.now();save(c);
+    G.forEach(g=>{if(g.el&&g.si>k)g.el.remove()});
+    const sc=score(c);result.hidden=false;result.className='result'+(k?' pass':'');
+    result.replaceChildren(h('p',{class:'pct'},`${sc}/100`),
+      h('h2',{},k>=n?'You tested out of the whole course.':k?`You placed into stage ${k+1}: ${c.stages[k].title}.`:'Stage 1 is the right place to start.'),
+      h('p',{},k>=n?'Every stage is marked as placed out, and your certificate is on the course page.':k?`You proved ${k} stage${k>1?'s':''}, so your number starts at ${sc}. Lessons in the stages you skipped stay open if you want a refresher.`:'You missed a question in stage 1, so the course starts there. Lessons move quickly through anything you already know.'),
+      h('div',{class:'row'},k<n?h('button',{class:'btn',type:'button',onclick:()=>openLesson(c,k,0)},`Start stage ${k+1}`):null,h('button',{class:'btn ghost',type:'button',onclick:()=>showCourse(c)},'Back to the course')));
+    result.scrollIntoView({behavior:reduced?'auto':'smooth',block:'center'});
+    if(k<n)prefetch(c,k,0)}
+  setTutor(null,'The tutor is off during the placement test.');
+  show(h('article',{class:'lesson'},h('div',{class:'crumbs'},h('button',{class:'link',type:'button',onclick:()=>{ac.abort();showCourse(c)}},'← Course'),h('span',{},c.title)),
+    h('header',{class:'l-head'},h('p',{class:'eyebrow'},'Placement test'),h('h1',{},'Find your starting stage'),h('p',{class:'muted'},'About two questions per stage, easiest first, one answer each. Get a stage\'s questions right to skip it. The test stops at the first stage you miss.')),
+    h('div',{class:'tools'},prog),list,writing,result));
+  step();
+  streamItems(placementPrompt(c),{key:'questions',signal:ac.signal,accept:b=>isQ(b)&&PLACE.includes(b.type),onItem:addQ})
+    .then(()=>{if(ac.signal.aborted||done)return;if(!G.some(g=>g.qs))throw{message:'The placement test came back empty. Try again.'};ready=true;writing.remove();step()})
+    .catch(e=>{if(ac.signal.aborted||done)return;console.warn(e);writing.className='writing err';writing.replaceChildren(h('span',{style:'flex:1;min-width:12em'},errMsg(e)),h('button',{class:'btn sm',type:'button',onclick:()=>openPlacement(c)},'Start over'))});
 }
 const lessonText=L=>L.blocks.map(b=>b.md||b.q||b.prompt||b.caption||b.title||'').filter(Boolean).join('\n').slice(0,5000);
 /* A lesson is a list of parts. Each part unlocks once the practice in the part before it is answered,
@@ -898,7 +1145,7 @@ function lessonView(o){
     body,writing,end,h('div',{class:'rail'},h('div',{class:'rail-in'},railTxt,segs,railQ))));
   paint();
   let resumed=false;
-  return{add(b){const k=nb++;if(mode===null)mode=b.type==='section'?'sections':'auto';
+  return{alive:()=>body.isConnected,add(b){const k=nb++;if(mode===null)mode=b.type==='section'?'sections':'auto';
       if(b.type==='section'){newStep(str(b.title));paint();return}
       const isP=PRACTICE.includes(b.type);let s=steps[steps.length-1];
       if(!s||(mode==='auto'&&s.lastQ&&!isP))s=newStep('');
@@ -924,14 +1171,14 @@ function openCheckpoint(c,si){
   const prog=h('span',{class:'note mono'}),items=h('div',{class:'lesson-body'}),result=h('section',{class:'result',hidden:true,'aria-live':'polite'});
   const writing=h('div',{class:'writing'},scribble(),h('span',{style:'flex:1;min-width:12em'},'Claude is writing fresh questions. Start answering while the rest arrive.'),h('button',{class:'link',type:'button',onclick:()=>{ac.abort();showCourse(c)}},'Cancel'));
   const upd=()=>{prog.textContent=`${res.length}/${qs.length}${ready?'':'+'} answered`;if(ready&&!done&&qs.length&&res.length===qs.length)finish()};
-  const ctx={mode:'check',topic:c.topic,prior:b=>ans['b'+b._k],report:(b,ok,g)=>{res.push({b,ok,g});ans['b'+b._k]=ok?1:0;p.cp={qs:clone(qs),ans:{...ans},full:ready};saveSoon(c);bankAdd(c,si,b,ok);markActive();upd()}};
+  const ctx={mode:'check',topic:c.topic,prior:b=>ans['b'+b._k],report:(b,ok,g)=>{res.push({b,ok,g});ans['b'+b._k]=ok?1:0;noteConcept(c,si,b,ok);p.cp={qs:clone(qs),ans:{...ans},full:ready};saveSoon(c);bankAdd(c,si,b,ok);markActive();upd()}};
   const addQ=b=>{const k=qs.length,el=renderBlock({...b,_k:k,_label:`Question ${k+1}`},ctx);if(el&&el.matches('.q')){qs.push(b);items.append(el);typeset(el);if(ans['b'+k]!=null)res.push({b,ok:!!ans['b'+k],g:null})}upd()};
   function finish(){done=true;
     const ok=res.filter(r=>r.ok).length,pct=Math.round(100*ok/qs.length),pass=pct>=80;
     p.attempts++;p.last=pct;p.best=Math.max(p.best,pct);delete p.cp;
     if(pass){p.passed=true;p.needReview=false;p.missed=[];if(si+1===n)c.completedAt=Date.now()}
     else{p.needReview=true;p.missed=res.filter(r=>!r.ok).map(r=>({concept:str(r.b.concept)||'general',q:str(r.b.q||r.b.prompt).slice(0,300),given:r.g==null?'(answered earlier)':r.b.type==='sketch'?'(a drawing)':fmtGiven(r.b,r.g)})).slice(0,8)}
-    save(c);result.hidden=false;result.className='result '+(pass?'pass':'fail');
+    save(c);if(pass){if(si+1<n)prefetch(c,si+1,0)}else prefetchReview(c,si);result.hidden=false;result.className='result '+(pass?'pass':'fail');
     result.replaceChildren(h('p',{class:'pct'},pct+'%'),
       pass?h('h2',{},si+1===n?'You reached 100.':`Stage ${si+1} passed. You are at ${hi}/100.`):h('h2',{},'Not yet. You need 80%.'),
       pass?h('p',{},si+1===n?'You have finished every stage of this course. Your certificate is on the course page.':`Next up: ${c.stages[si+1].title}.`):h('p',{},'Your number stays where it is. Claude will re-teach what you missed in a new way, then you get a fresh checkpoint.'),
@@ -955,7 +1202,7 @@ async function showReview(c){
   setTutor(null,'The tutor is off during review.');
   let right=0,done=0;
   const prog=h('span',{class:'note mono'},`0/${due.length} answered`),sum=h('section',{class:'result',hidden:true,'aria-live':'polite'});
-  const ctx={mode:'check',topic:c.topic,report:(b,ok)=>{const it=due[b._i];if(it)rebox(it,ok);if(ok)right++;done++;saveBank(bank);markActive();prog.textContent=`${done}/${due.length} answered`;
+  const ctx={mode:'check',topic:c.topic,report:(b,ok)=>{const it=due[b._i];if(it){rebox(it,ok);noteConcept(c,it.si,b,ok);saveSoon(c)}if(ok)right++;done++;saveBank(bank);markActive();prog.textContent=`${done}/${due.length} answered`;
     if(done<due.length)return;
     const next=bank.items.reduce((m,x)=>Math.min(m,x.due),Infinity);sum.hidden=false;sum.className='result '+(right/due.length>=.8?'pass':'fail');
     sum.replaceChildren(h('p',{class:'pct'},`${right}/${due.length}`),h('h2',{},right===due.length?'You remembered everything.':'Review done.'),
