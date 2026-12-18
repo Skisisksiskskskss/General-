@@ -1,0 +1,158 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Last Word manga</title>
+<meta name="claude:search" content="An original dark-fantasy battle manga called Last Word, read in the browser as black-and-white pages with glowing coloured techniques, read right to left. Tabs hold the world guide (tribes, marks, the line ranks and Echo reach classes), the cast with battlegrounds-style movesets, and the chapter plan with hidden spoilers. Like a manga volume with its extras pages.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bangers&family=Comic+Neue:wght@700&family=Shippori+Mincho+B1:wght@700;800&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:dark;--bg:#0e0e10;--ink:#f1efe9;--dim:#a9a6a0;--line:#2a2a2e;--rest:#a993f0;--shion:#2fd3c6}
+*{box-sizing:border-box;min-width:0}
+html{scroll-padding-top:64px}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 system-ui,-apple-system,"Segoe UI",sans-serif;overflow-x:clip}
+.f-t{font-family:"Comic Neue","Comic Sans MS",sans-serif;font-weight:700}
+.f-s{font-family:"Shippori Mincho B1",Georgia,serif;font-weight:700}
+.f-x{font-family:Bangers,Impact,sans-serif;letter-spacing:2px}
+.f-w{font-family:"Shippori Mincho B1",Georgia,serif;font-weight:800}
+.f-n{font-family:system-ui,sans-serif;fill:#000}
+header{padding:28px max(16px,5vw) 0;text-align:center}
+h1{font:800 clamp(44px,11vw,84px)/1.05 "Shippori Mincho B1",Georgia,serif;margin:0;letter-spacing:.04em}
+h1 span{color:var(--rest);text-shadow:0 0 18px rgba(169,147,240,.55)}
+.pitch{max-width:34em;margin:12px auto 0;color:var(--dim);font-size:17px}
+nav{position:sticky;top:0;z-index:5;display:flex;justify-content:center;gap:4px;padding:10px 12px;background:rgba(14,14,16,.94);border-bottom:1px solid var(--line);margin-top:20px}
+nav a{color:var(--dim);text-decoration:none;padding:10px 16px;min-height:44px;display:flex;align-items:center;border-radius:22px;font-weight:600}
+nav a[aria-current]{background:var(--ink);color:var(--bg)}
+nav a:focus-visible{outline:2px solid var(--rest);outline-offset:2px}
+main{max-width:820px;margin:0 auto;padding:20px max(16px,4vw) 64px}
+section[hidden]{display:none}
+h2{font:800 32px/1.1 "Shippori Mincho B1",Georgia,serif;margin:36px 0 12px}
+h3{font-size:18px;margin:22px 0 6px}
+p{margin:6px 0 12px}
+.note{color:var(--dim);font-size:15px}
+.read-hint{display:flex;gap:12px;align-items:center;background:#18181c;border-radius:12px;padding:12px 16px;margin-bottom:18px}
+.read-hint b{color:var(--rest)}
+figure{margin:0 0 34px}
+.pg{display:block;width:100%;height:auto;border-radius:3px;box-shadow:0 10px 40px rgba(0,0,0,.6)}
+figcaption{color:var(--dim);font-size:14px;margin-top:10px}
+.rules{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,330px),1fr));gap:4px 28px}
+.rules h3{color:var(--rest)}
+.bars div{display:grid;grid-template-columns:5.5em minmax(0,1fr);gap:12px;align-items:center;padding:7px 0;border-bottom:1px solid var(--line)}
+.bars b{font-size:15px}
+.bar{height:10px;border-radius:5px;background:var(--rest);margin-bottom:6px}
+.bars small{display:block;color:var(--dim);font-size:14px;line-height:1.4}
+.tribe{display:grid;grid-template-columns:44px minmax(0,1fr);gap:14px;padding:14px 0;border-bottom:1px solid var(--line)}
+.glyph{width:44px;height:44px;border-radius:50%;display:grid;place-items:center;font:800 20px "Shippori Mincho B1",serif;color:#0e0e10}
+.tribe p{margin:2px 0;color:var(--dim);font-size:15px}
+.tribe p b{color:var(--ink)}
+.steps div{display:grid;grid-template-columns:7.5em minmax(0,1fr);gap:12px;padding:10px 0;border-bottom:1px solid var(--line)}
+.steps b{color:var(--rest)}
+.who{padding:26px 0 30px;border-bottom:1px solid var(--line)}
+.who h2{margin:0;display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 14px}
+.who h2 small{font:600 15px system-ui,sans-serif;color:var(--dim)}
+.ln{display:flex;gap:5px;align-items:center;margin:10px 0 12px;font-size:14px;color:var(--dim)}
+.ln i{width:5px;height:22px;border-radius:3px;display:block;transform:skewX(-14deg)}
+.lh{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:12px;margin:14px 0}
+.lh div{background:#18181c;border-radius:10px;padding:12px 14px;font-size:15px}
+.lh b{display:block;font-size:13px;margin-bottom:2px}
+.kit{margin-top:14px}
+.kit div{display:grid;grid-template-columns:72px minmax(0,1fr);gap:12px;padding:8px 0;align-items:start}
+.key{border:2px solid;border-radius:8px;text-align:center;font:700 13px system-ui,sans-serif;padding:7px 2px}
+.kit p{margin:0;font-size:15px;color:var(--dim)}
+.kit p b{color:var(--ink);font-size:16px;margin-right:6px}
+details{background:#18181c;border-radius:12px;padding:4px 16px;margin-top:26px}
+summary{min-height:44px;display:flex;align-items:center;cursor:pointer;font-weight:700;color:var(--rest)}
+details li{margin:10px 0;color:var(--dim)}
+@media(max-width:560px){.lh{grid-template-columns:1fr}.steps div{grid-template-columns:1fr;gap:2px}nav a{padding:10px 12px}}
+@media(prefers-reduced-motion:reduce){*{scroll-behavior:auto}}
+</style>
+</head>
+<body>
+<header>
+  <h1>LAST <span>WORD</span></h1>
+  <p class="pitch" id="pitch">Everyone in a tribe is born with a word written on their skin. The word is their power. Say it whole and you become it. Some people never come back.</p>
+</header>
+<nav aria-label="Sections">
+  <a href="#read">Read</a><a href="#world">World</a><a href="#cast">Cast</a><a href="#plan">Plan</a>
+</nav>
+<main>
+  <section id="s-read">
+    <div class="read-hint"><span>Read <b>right to left</b>, like real manga: start at the top-right panel of each page.</span></div>
+    <p class="note">Test pages for checking the style: 2 of the 45 pages planned for chapter 1. The rest come once you're happy with these.</p>
+    <div id="pages"></div>
+  </section>
+  <section id="s-world" hidden>
+    <h2>How the world works</h2>
+    <div class="rules" id="rules"></div>
+    <h2>Lines: how fighters are ranked</h2>
+    <p class="note" id="ranknote"></p>
+    <div class="bars" id="lines"></div>
+    <h2>Reach: how Echoes are ranked</h2>
+    <div class="bars" id="reach"></div>
+    <h2>The eight tribes</h2>
+    <div id="tribes"></div>
+    <h2>History</h2>
+    <div class="steps" id="history"></div>
+  </section>
+  <section id="s-cast" hidden>
+    <p class="note">Every character has something to love and something to hate. Moves are listed like a battlegrounds kit: a passive, four moves and a Becoming.</p>
+    <div id="people"></div>
+  </section>
+  <section id="s-plan" hidden>
+    <h2 id="c1title"></h2>
+    <div class="steps" id="c1"></div>
+    <h2>What comes next</h2>
+    <p id="arc1"></p>
+    <details>
+      <summary>Big twists (spoilers)</summary>
+      <ul id="spoilers"></ul>
+    </details>
+  </section>
+</main>
+<script src="art.js"></script>
+<script src="pages.js"></script>
+<script src="bible.js"></script>
+<script>
+{
+  const B = window.BIBLE, $ = (id) => document.getElementById(id);
+  const esc = (t) => String(t).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+
+  $('pages').innerHTML = window.PAGES.map((p) => `<figure>${p.svg()}<figcaption>Page ${p.no}: ${esc(p.title)}. ${esc(p.note)}</figcaption></figure>`).join('');
+
+  $('rules').innerHTML = B.rules.map((r) => `<div><h3>${esc(r.h)}</h3><p>${esc(r.t)}</p></div>`).join('');
+  $('ranknote').textContent = B.ranks.note;
+  $('lines').innerHTML = B.ranks.lines.map((r) => `<div><b>${r.n} line${r.n > 1 ? 's' : ''}</b><span><span class="bar" style="width:${r.n / 7 * 100}%"></span><small>${esc(r.t)}</small></span></div>`).join('');
+  $('reach').innerHTML = B.ranks.reach.map((r, i) => `<div><b>${esc(r.n)}</b><span><span class="bar" style="width:${(i + 1) / 5 * 100}%;background:#ff3b30"></span><small>${esc(r.t)}</small></span></div>`).join('');
+  $('tribes').innerHTML = B.tribes.map((t) => `<div class="tribe"><span class="glyph" style="background:${t.col}">${esc(t.name[0])}</span><div><b>${esc(t.name)}</b> · root word <b>${esc(t.root)}</b><p>${esc(t.land)}</p><p><b>Marks:</b> ${esc(t.look)}</p><p><b>Words:</b> ${esc(t.words)}</p></div></div>`).join('');
+  $('history').innerHTML = B.history.map((h) => `<div><b>${esc(h.when)}</b><span>${esc(h.t)}</span></div>`).join('');
+
+  $('people').innerHTML = B.cast.map((c) => `
+    <article class="who">
+      <h2>${esc(c.name)} <small>${esc(c.role)} · ${esc(c.tribe)}</small></h2>
+      <div class="ln">${Array.from({ length: 7 }, (_, i) => `<i style="background:${i < c.lines ? c.col : '#2a2a2e'}"></i>`).join('')}<span>${c.lines} line${c.lines > 1 ? 's' : ''}</span></div>
+      <p>${esc(c.who)}</p>
+      <p class="note">${esc(c.look)}</p>
+      <div class="lh"><div><b style="color:${c.col}">Why people love them</b>${esc(c.love)}</div><div><b style="color:#ff6b6b">Why people hate them</b>${esc(c.hate)}</div></div>
+      <p><b>Word:</b> ${esc(c.word)}</p>
+      <div class="kit">${c.kit.map(([k, n, t]) => `<div><span class="key" style="border-color:${c.col};color:${c.col}">${esc(k)}</span><p><b>${esc(n)}</b>${esc(t)}</p></div>`).join('')}</div>
+    </article>`).join('');
+
+  $('c1title').textContent = B.chapter1.title;
+  $('c1').innerHTML = B.chapter1.pages.map(([p, t]) => `<div><b>Pages ${esc(p)}</b><span>${esc(t)}</span></div>`).join('');
+  $('arc1').textContent = B.arc1;
+  $('spoilers').innerHTML = B.spoilers.map((s) => `<li>${esc(s)}</li>`).join('');
+
+  const views = ['read', 'world', 'cast', 'plan'];
+  const show = () => {
+    const v = views.includes(location.hash.slice(1)) ? location.hash.slice(1) : 'read';
+    views.forEach((n) => { $('s-' + n).hidden = n !== v; });
+    document.querySelectorAll('nav a').forEach((a) => a.toggleAttribute('aria-current', a.getAttribute('href') === '#' + v));
+  };
+  addEventListener('hashchange', () => { show(); scrollTo(0, 0); });
+  show();
+}
+</script>
+</body>
+</html>
