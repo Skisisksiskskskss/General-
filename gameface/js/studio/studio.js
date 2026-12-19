@@ -318,6 +318,8 @@ function Toolbox({ S, pub, map }) {
           <button class="btn sm icon mint" aria-label="Plus one" onClick=${() => act({ type: 'award', uid: u, n: 1 })}><${Icon} name="plus"/></button>
           <button class="btn sm" onClick=${() => act({ type: 'award', uid: u, n: 2 })}>+2</button><button class="btn sm" onClick=${() => act({ type: 'award', uid: u, n: 3 })}>+3</button></span></div>`)}
       <${Toggle} checked=${pub.overlay === 'scores'} onChange=${v => act({ type: 'showStandings', on: v })} label="Show the scoreboard on stage"/>
+      <${Toggle} checked=${pub.overlay === 'howto'} onChange=${v => act({ type: 'howto', on: v })} label="Explain the rules on stage"/>
+      <p class="small muted" style="margin:0">The rules card hides itself once you start playing, or after 25 seconds.</p>
     </div>` : null}
     ${tab === 'stage' ? html`<div class="stack tight">
       <label class="field"><span>Reveal card</span><div class="row"><input value=${card} onInput=${e => setCard(e.target.value)} placeholder="Big text for the stage" style="flex:1"/>

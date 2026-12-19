@@ -57,7 +57,7 @@ export function StageView({ pub, members, extras = {}, embed, sound = false, sho
       <div class="marquee" style=${live || ended ? 'transform:translateX(-50%) scale(.62);transform-origin:50% 0;top:14px' : ''}>
         <${Bulbs}/><h1>${show?.name || 'Gameface'}</h1></div>
 
-      ${pub.phase === 'lobby' ? html`<div class="center-card" style="top:300px">
+      ${pub.phase === 'lobby' && pub.overlay !== 'howto' ? html`<div class="center-card" style="top:300px">
         <div class="big-card sun" style="font-size:44px">Season ${seasonOf(pub.number || 1, len)} · Episode ${epInSeason(pub.number || 1, len)}</div>
         <div class="big-card" style="font-size:72px;max-width:1400px">${pub.title || GAME_NAMES[pub.game?.type]}</div>
         <div class="big-card sky" style="font-size:36px">Starting soon</div></div>` : null}
@@ -66,6 +66,7 @@ export function StageView({ pub, members, extras = {}, embed, sound = false, sho
       ${live && pub.card ? html`<div class="center-card" style="top:220px" key=${pub.card.id}><div class=${'big-card ' + (pub.card.color || 'sun')} style="font-size:76px;max-width:1400px;animation:pop .45s var(--bounce)">${pub.card.text}</div></div>` : null}
       ${pub.picker ? html`<${Picker} p=${pub.picker} map=${map}/>` : null}
       ${pub.overlay === 'scores' ? html`<${ScoreOverlay} pub=${pub} map=${map}/>` : null}
+      ${pub.overlay === 'howto' && pub.howto && !ended ? html`<${HowTo} h=${pub.howto} key=${pub.howto.at}/>` : null}
       ${ended ? html`<div class="center-card" style="top:128px;gap:14px">
         <div class="big-card sun" style="font-size:84px;transform:rotate(-2deg)">${winners.length > 1 ? 'IT’S A TIE!' : 'WINNER!'}</div>
         <div class="big-card" style="font-size:64px">${winners.map(u => map[u]?.name).join(' & ')}</div>
@@ -265,6 +266,19 @@ function Picker({ p, map }) {
   }, [p.id]);
   if (Date.now() - p.at > 9000) return null;
   return html`<div class="center-card" style="top:220px;z-index:12"><div class=${'big-card ' + (done ? 'sun' : 'sky')} style="font-size:96px;min-width:420px">${shown}</div></div>`;
+}
+
+// "How to play": the game's rules for viewers, written from the episode's settings.
+function HowTo({ h }) {
+  return html`<div class="center-card howto" style="top:112px;gap:0">
+    <div class="howto-sign">HOW TO PLAY</div>
+    <div class="big-card howto-card">
+      <h2>${h.title}</h2>
+      <ol>${(h.lines || []).map((l, i) => html`<li key=${i} style=${`animation-delay:${0.3 + i * 0.45}s`}>${l}</li>`)}</ol>
+      ${h.extra?.length ? html`<div class="howto-extra" style=${`animation-delay:${0.5 + (h.lines || []).length * 0.45}s`}>
+        ${h.extra.map((l, i) => html`<span key=${i}>${l}</span>`)}</div>` : null}
+    </div>
+  </div>`;
 }
 
 function ScoreOverlay({ pub, map }) {

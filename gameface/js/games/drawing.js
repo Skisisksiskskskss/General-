@@ -23,6 +23,16 @@ export default {
   blurb: 'Draw the secret thing. Everyone else guesses.',
   defaults: DEFAULTS,
 
+  howTo(config) {
+    const c = { ...DEFAULTS, ...config };
+    const pts = n => `${n} point${n === 1 ? '' : 's'}`;
+    return [
+      'One player draws a secret prompt while everyone else races to guess it.',
+      `Each drawing gets ${c.seconds} seconds, and the artist changes every round.`,
+      `A right guess is worth ${pts(c.guessPts)}${c.drawPts ? `. The artist gets ${pts(c.drawPts)} when the first person gets it` : ''}.`
+    ];
+  },
+
   init({ content }) {
     return {
       pub: { stage: 'idle', no: 0, total: content.prompts.length, drawer: null, endsAt: null, guesses: [], solved: [], prompt: null, drawing: [] },

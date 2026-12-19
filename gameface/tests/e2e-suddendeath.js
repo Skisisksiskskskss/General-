@@ -2,7 +2,8 @@
 // node tests/e2e-suddendeath.js [screenshot-dir]
 // The host ties two players, ends the episode, picks Sudden death, asks a question,
 // a bot buzzes and answers, the host judges it right, and the stage names the winner.
-// Then a bot-only show on the watch page must always end with one winner.
+// Then a bot-only show on the watch page explains the rules on stage and must always
+// end with one winner.
 const { chromium } = require('playwright');
 const path = require('path');
 const { spawn } = require('child_process');
@@ -100,6 +101,9 @@ async function waitFor(page, fn, arg, ms = 15000) {
     watch.on('console', m => { if (m.type() === 'error') errors.push('watch console: ' + m.text()); });
     await watch.goto(BASE + '#watch-letters');
     await watch.click('.watch-cover button.primary', { timeout: 15000 });
+    ok(await waitFor(watch, () => /Letter Clues/.test(document.querySelector('.stage .howto-card')?.innerText || ''), null, 15000),
+      'the bot host explains the rules on stage first');
+    ok(await waitFor(watch, () => !document.querySelector('.stage .howto-card'), null, 25000), 'the rules card makes way for the game');
     const ended = await waitFor(watch, () => document.body.innerText.includes('Watch another?'), null, 240000);
     ok(ended, 'the bot show reaches the end');
     const endText = await watch.evaluate(() => document.querySelector('.stage')?.innerText.replace(/\s+/g, ' ') || '');

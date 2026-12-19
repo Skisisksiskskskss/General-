@@ -17,6 +17,8 @@ replaces "record on Google Meet and keep score in our heads" with one place for:
 - **Stage**: an animated, Saturday-morning-cartoon avatar gameshow stage for watchers.
   Mouths move with each voice; points, items, letters, drawings, votes and the
   winner all play out on stage. Open it in its own window and record it for the video.
+  One switch puts a "How to play" card on stage, written from the episode's own game
+  settings, so new viewers can follow along.
 - **Avatars**: everyone builds a simple round-headed character (heads, eyes, mouths,
   hair, hats, outfits, colours) and picks their podcast name.
 - **Standings, wallets and the shop**: season table and records; wallets that never
@@ -91,7 +93,7 @@ tests/                     static server, screenshot flows, Firebase emulator en
   - recording recovery.
 - `node tests/e2e-suddendeath.js` runs in demo mode, no Firebase needed: the tie choice,
   the buzz-off with bots (wrong answer, lockout, right answer) and a bot-only show that
-  must end with one winner.
+  explains the rules on stage and must end with one winner.
 - `node tests/e2e-thumbnail.js` runs in demo mode: each thumbnail layout and option
   redraws the 1280×720 picture, a tie gets its own sticker, Download saves a PNG, and
   an unplayed episode gets the host teaser instead.

@@ -11,6 +11,16 @@ export default {
   blurb: 'Fastest finger. Wrong answers lock you out.',
   defaults: DEFAULTS,
 
+  howTo(config) {
+    const c = { ...DEFAULTS, ...config };
+    const pts = n => `${n} point${n === 1 ? '' : 's'}`;
+    return [
+      'The host reads a question, then opens the buzzers.',
+      `First to buzz gets to answer${c.lockout ? '. Get it wrong and you are locked out of that question' : ''}.`,
+      `A right answer is worth ${pts(c.points)}${c.penalty ? `, and a wrong one costs ${pts(Math.abs(c.penalty))}` : ''}.`
+    ];
+  },
+
   init({ content }) {
     return {
       pub: { stage: 'idle', qNo: 0, total: content.questions.length, question: '', buzzes: [], answering: null, locked: [], answer: null, typed: null, buzzWindow: null },

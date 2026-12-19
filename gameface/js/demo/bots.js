@@ -68,7 +68,7 @@ export function startBots(S, { autopilot = false, allSeats = false, members = []
   const srcFor = new Set();
   const nameOf = uid => members.find(m => m.uid === uid)?.name || 'Someone';
   const used = new Map();                         // word number -> Set of clue words
-  let secretPlan = null, secretSaid = false, lastChatter = Date.now(), shopPlan = null, startedAt = 0, suddenAsked = false;
+  let secretPlan = null, secretSaid = false, lastChatter = Date.now(), shopPlan = null, startedAt = 0, suddenAsked = false, rulesDone = false;
   const tbAsked = new Set(), tbRight = new Map();
   const B = { autopilot: autopilot || allSeats, allSeats, stop, replay, say };
 
@@ -150,6 +150,13 @@ export function startBots(S, { autopilot = false, allSeats = false, members = []
     }
     if (pub.phase !== 'live') return;
     if (!startedAt) startedAt = pub.startedAt;
+
+    // The bot host puts the rules on stage first, so viewers know the game.
+    if (hostBot && !rulesDone) {
+      once('howto', 1800, () => { act({ type: 'howto', on: true }); say(pub.hostUid, "Here's how it works."); });
+      once('howto-off', 12500, () => { rulesDone = true; act({ type: 'howto', on: false }); });
+      return;
+    }
 
     // The host approves shop requests and reviews secret-word detections.
     if (hostBot) {

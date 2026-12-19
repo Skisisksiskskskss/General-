@@ -10,6 +10,10 @@ export default {
   blurb: 'Your own format. Use the host toolbox.',
   defaults: {},
 
+  howTo() {
+    return ['Anything goes: the host runs the segments.', 'Buzz in when the host asks, and the host hands out the points.'];
+  },
+
   init({ content }) {
     return { pub: { stage: 'free', buzzes: [], segment: 0 }, priv: { rundown: content.rundown || '' } };
   },

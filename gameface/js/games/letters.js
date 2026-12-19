@@ -168,6 +168,20 @@ export default {
   blurb: 'One-word clues, but only with your letter.',
   defaults: { ...PRESETS.refined },
 
+  // Short rules for the stage's "How to play" card, from this episode's settings.
+  howTo(config) {
+    const c = { ...PRESETS.refined, ...config };
+    const l = c.ladder && c.ladder.length ? c.ladder : [1];
+    return [
+      `Two clue-givers each get a random letter${c.noHard ? ' (no Q, X or Z)' : ''}.`,
+      'Every clue is one word that starts with your letter.',
+      `${c.rotateGuesser ? 'The guesser changes every word' : 'One guesser for the whole game'}${c.mustGuess ? ', and guesses after every clue' : ''}.`,
+      `A right guess scores for whoever gave the last clue${c.guesserScores ? ', and for the guesser' : ''}.`,
+      l.length > 1 ? `Words are worth ${l.join(' → ')} points as the letters swap every ${c.swapEvery || 3} rounds.`
+        : `The letters swap every ${c.swapEvery || 3} rounds.`
+    ];
+  },
+
   init({ config, content, players }) {
     const cfg = { ...PRESETS.refined, ...config };
     return {

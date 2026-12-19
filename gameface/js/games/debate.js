@@ -28,6 +28,16 @@ export default {
   blurb: 'Argue a spicy question, then vote for the best case.',
   defaults: DEFAULTS,
 
+  howTo(config) {
+    const c = { ...DEFAULTS, ...config };
+    return [
+      'The host reveals a hot take, and everyone argues their side.',
+      `Each round lasts ${c.seconds} seconds.`,
+      c.mode === 'judge' ? `Then the host picks the best take: ${c.points} points.`
+        : `Then everyone votes for the best argument, never their own: ${c.points} points to the winner.`
+    ];
+  },
+
   init({ content }) {
     return {
       pub: { stage: 'idle', no: 0, total: content.topics.length, topic: null, endsAt: null, voted: [], tally: null, winners: [] },

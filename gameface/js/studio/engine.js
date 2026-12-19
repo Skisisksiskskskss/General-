@@ -116,6 +116,18 @@ export function createEngine({ backend, ep, priv, show: showIn, onState, demo })
       case 'card': st.pub.card = a.text ? { id: newId(6), text: a.text, color: a.color || 'sun' } : null; break;
       case 'picker': st.pub.picker = { id: newId(6), kind: a.kind, options: a.options, result: a.result, at: Date.now() }; fx(st, { kind: 'none', sfx: 'drumroll' }); break;
       case 'showStandings': st.pub.overlay = a.on ? 'scores' : null; break;
+      case 'howto':
+        if (a.on) {
+          const cfg = { ...(game.defaults || {}), ...(ep.game?.config || {}) };
+          const cur = show?.currency || 'Tokens';
+          st.pub.howto = {
+            at: Date.now(), title: game.name, lines: (game.howTo ? game.howTo(cfg) : []).slice(0, 6),
+            extra: [`Say the host’s secret word first: +${show?.secretBonus ?? 1}.`, `Spend ${cur} on power-ups mid-game (up to ${show?.purchaseCap ?? 2} each).`]
+          };
+          st.pub.overlay = 'howto';
+          fx(st, { kind: 'none', sfx: 'whoosh' });
+        } else if (st.pub.overlay === 'howto') st.pub.overlay = null;
+        break;
       case 'rec': st.pub.rec = { on: !!a.on, at: a.on ? Date.now() : st.pub.rec?.at }; if (a.on) log(st, { kind: 'rec', text: 'Recording started' }); break;
       case 'secretConfirm': {
         if (st.pub.secret.state !== 'hidden') return;
@@ -152,6 +164,7 @@ export function createEngine({ backend, ep, priv, show: showIn, onState, demo })
         const next = game.host(st, a, ctx);
         if (!next) return;
         st = next;
+        if (st.pub.overlay === 'howto') st.pub.overlay = null;   // play has started: the rules make way
         break;
       }
       default: return;
@@ -341,6 +354,7 @@ export function createEngine({ backend, ep, priv, show: showIn, onState, demo })
     }
     if (state.pub.timer && Date.now() > state.pub.timer.endsAt + 2500) { const st = clone(state); st.pub.timer = null; commit(st); }
     if (state.pub.banner && Date.now() > state.pub.banner.until) { const st = clone(state); st.pub.banner = null; commit(st); }
+    if (state.pub.overlay === 'howto' && Date.now() - (state.pub.howto?.at || 0) > 25000) { const st = clone(state); st.pub.overlay = null; commit(st); }
   }, 250);
 
   // Finish: write scores, timeline, payouts and the revealed secret word to the episode.
