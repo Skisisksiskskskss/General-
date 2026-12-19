@@ -45,6 +45,9 @@ const FREE_CARDS = ['Name something yellow!', 'Worst superpower?', 'Best pizza t
 const NUM = { 0: 'zero', 1: 'one', 2: 'two', 3: 'three', 4: 'four', 5: 'five', 6: 'six', 7: 'seven', 8: 'eight', 9: 'nine', 10: 'ten', 12: 'twelve', 100: 'hundred' };
 
 const rand = (a, b) => a + Math.random() * (b - a);
+// Each bot gets its own knack for the night, so shows don't all end in ties.
+const skills = new Map();
+const skill = u => { if (!skills.has(u)) skills.set(u, 0.6 + Math.random() * 0.75); return skills.get(u); };
 const cap = w => String(w || '').charAt(0).toUpperCase() + String(w || '').slice(1);
 
 function sameAnswer(a, b) {
@@ -228,7 +231,7 @@ export function startBots(S, { autopilot = false, allSeats = false, members = []
         if (cur.stage !== 'guess') return;
         const good = cur.clues.filter(c => c.ok).length;
         const p = ASSOC[answer] ? Math.min(0.9, 0.12 + 0.2 * good) : Math.min(0.75, 0.08 + 0.12 * good);
-        const right = Math.random() < p;
+        const right = Math.random() < Math.min(0.95, p * skill(g.guesser));
         const tried = new Set(cur.guesses.map(x => normWord(x.word)));
         const wrongs = shuffle([...(WRONG_GUESSES[answer] || []), ...cur.clues.filter(c => c.ok).map(c => c.word), 'banana', 'shoe', 'cloud', 'treasure', 'music']).filter(w => !tried.has(normWord(w)) && !sameAnswer(w, answer));
         const guess = right || !wrongs.length ? answer : wrongs[0];
@@ -267,7 +270,7 @@ export function startBots(S, { autopilot = false, allSeats = false, members = []
     });
     if (g.stage === 'open') {
       for (const u of seats) if (!g.locked.includes(u) && !g.buzzes.some(b => b.uid === u)) {
-        once(`tb:${g.qNo}:${u}:${g.locked.length}`, rand(700, 3800), () => {
+        once(`tb:${g.qNo}:${u}:${g.locked.length}`, rand(700, 3800) / skill(u), () => {
           const cur = S.engine.state.pub.game;
           if (cur.stage === 'open' && Math.random() < 0.72) send(u, { type: 'game', op: 'buzz' });
         });
@@ -279,7 +282,7 @@ export function startBots(S, { autopilot = false, allSeats = false, members = []
     }
     if (g.stage === 'answering' && q) {
       if (seats.includes(g.answering)) once(`ta:${g.qNo}:${g.answering}:${g.locked.length}`, 1300, () => {
-        const right = Math.random() < 0.62;
+        const right = Math.random() < Math.min(0.92, 0.55 * skill(g.answering));
         const ans = right ? q.a : pick(['Saturn', 'Blue', 'Seven', 'Paris', 'Twelve', 'Gold', 'The moon', 'Purple', 'Ten']);
         say(g.answering, right ? ans + '!' : `Um... ${ans}?`, { caption: false });
         send(g.answering, { type: 'game', op: 'answer', text: ans });
@@ -315,8 +318,10 @@ export function startBots(S, { autopilot = false, allSeats = false, members = []
       once(`dg:${g.no}:${u}:${k}`, rand(1500, 6000), () => {
         const cur = S.engine.state.pub.game;
         if (cur.stage !== 'drawing' || cur.solved.includes(u)) return;
+        // Guess chance grows with how much of the picture is on the board (doodles differ a lot in size).
         const ink = (cur.drawing || []).reduce((n, s) => n + s.p.length, 0);
-        const p = Math.min(0.7, ink / 2600) * (seats.includes(g.drawer) ? 1 : 0.5);
+        const full = Math.max(40, doodleFor(prompt).reduce((n, s) => n + s.p.length, 0));
+        const p = Math.min(0.85, (0.08 + 0.7 * Math.min(1, ink / full)) * skill(u)) * (seats.includes(g.drawer) ? 1 : 0.5);
         const guess = Math.random() < p ? prompt : pick(['blob', 'potato', 'hat', 'cloud', 'face', 'ball', 'bug', 'car', 'lamp', 'shoe', 'egg', 'flower']);
         say(u, Math.random() < 0.5 ? `${cap(guess)}?` : `Is that a ${guess}?`, { caption: true, transcript: false, critical: false });
         send(u, { type: 'game', op: 'guess', word: guess });

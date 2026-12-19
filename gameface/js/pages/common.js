@@ -83,7 +83,7 @@ export function PageHead({ title, sub, color = 'sky', children, icon }) {
       <div class="spread">
         <div class="stack tight">
           <h1 style="color:#fff;-webkit-text-stroke:2.5px var(--line);paint-order:stroke fill;text-shadow:4px 4px 0 var(--line)">
-            ${icon ? html`<span style="display:inline-flex;vertical-align:-4px;margin-right:10px;color:var(--line)"><${Icon} name=${icon} size=${40}/></span>` : null}${title}</h1>
+            ${icon ? html`<span style="display:inline-flex;vertical-align:-4px;margin-right:10px;color:${color === 'ink' ? 'var(--sun)' : 'var(--line)'}"><${Icon} name=${icon} size=${40}/></span>` : null}${title}</h1>
           ${sub ? html`<p style="font-weight:800;font-size:17px;max-width:640px">${sub}</p>` : null}
         </div>
         ${children ? html`<div class="row">${children}</div>` : null}

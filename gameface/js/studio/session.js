@@ -59,6 +59,7 @@ export async function joinSession({ backend, ep, me, show, demo, opts = {} }) {
     if (typeof RTCPeerConnection === 'function') {
       S.mesh = createMesh({ live, me: S.me.uid, session: sessionId, stream: S.stream, iceServers: iceServersFrom(show), listenOnly: S.listenOnly });
       offs.push(S.mesh.on('state', () => { S.peers = S.mesh.peers(); changed(); }));
+      if (live.attachMesh) offs.push(live.attachMesh(S.mesh, { hostUid: ep.hostUid, me: S.me.uid }));
       offs.push(S.mesh.on('clock', (uid, off) => { if (uid === ep.hostUid) S.offset = off; }));
       offs.push(S.mesh.on('stream', (uid, stream) => { if (S.ring) S.ring.add(uid, stream); }));
       offs.push(S.mesh.on('autoplay-blocked', () => { S.needsClick = true; changed(); }));
@@ -155,7 +156,14 @@ export async function joinSession({ backend, ep, me, show, demo, opts = {} }) {
     changed();
   }
   S.listener = createListener({ onText, onState: st => { S.speech = st; changed(); } });
-  if (speechSupported() && S.stream && (demo || roleOf(S.me.uid) !== 'guest')) S.listener.start();
+  S.canListen = speechSupported() && !!S.stream && (demo || roleOf(S.me.uid) !== 'guest');
+  if (S.canListen && listenPref()) S.listener.start();
+  // Each person can switch their own secret-word listening off (it sends audio to the browser's speech service).
+  S.setListening = on => {
+    try { localStorage.setItem('gf.listen', on ? '1' : '0'); } catch { /* private mode */ }
+    if (on && S.canListen) S.listener.start(); else S.listener.stop();
+    changed();
+  };
 
   // ----- recording follows the host's REC switch -----
   async function syncRecording() {
@@ -182,17 +190,24 @@ export async function joinSession({ backend, ep, me, show, demo, opts = {} }) {
     }
     if ((!on || S.pub?.phase === 'ended') && S.recording && !S.stopping) await S.stopRecording();
   }
-  S.stopRecording = async () => {
-    if (!S.recording) return;
+  // Single-flight: ending the show and pressing Save can both ask for a stop at the same moment.
+  S.stopRecording = () => {
+    if (!S.recording) return Promise.resolve();
+    if (S.stopPromise) return S.stopPromise;
     S.stopping = true;
-    const take = S.recording;
-    const blob = await take.stop();
-    const out = [{ who: S.me.name, uid: S.me.uid, blob, t0: take.t0 }];
-    if (S.sfxRec) out.push({ who: 'SFX', uid: 'sfx', blob: await S.sfxRec.stop(), t0: S.sfxRec.t0 });
-    if (S.mixRec) out.push({ who: 'Backup mix', uid: 'mix', blob: await S.mixRec.stop(), t0: S.mixRec.t0 });
-    S.tracks = [...S.tracks, ...out];
-    S.recording = null; S.sfxRec = null; S.mixRec = null; S.stopping = false;
-    changed();
+    S.stopPromise = (async () => {
+      const take = S.recording, sfx = S.sfxRec, mix = S.mixRec;
+      try {
+        const out = [{ who: S.me.name, uid: S.me.uid, blob: await take.stop(), t0: take.t0 }];
+        if (sfx) out.push({ who: 'SFX', uid: 'sfx', blob: await sfx.stop(), t0: sfx.t0 });
+        if (mix) out.push({ who: 'Backup mix', uid: 'mix', blob: await mix.stop(), t0: mix.t0 });
+        S.tracks = [...S.tracks, ...out];
+      } finally {
+        S.recording = null; S.sfxRec = null; S.mixRec = null; S.stopping = false; S.stopPromise = null;
+        changed();
+      }
+    })();
+    return S.stopPromise;
   };
   offs.push(ev.on('change', () => { syncRecording(); }));
 
@@ -225,6 +240,9 @@ export async function joinSession({ backend, ep, me, show, demo, opts = {} }) {
     if (!bc) return;
     bc.postMessage({ type: 'levels', v: levelHub.snapshot() });
   }, 33);
+  let lastPub = null;
+  const relayPub = throttle(() => { if (bc && S.pub && S.pub !== lastPub) { lastPub = S.pub; bc.postMessage({ type: 'pub', pub: S.pub }); } }, 60);
+  offs.push(ev.on('change', relayPub));
   const extrasI = setInterval(() => {
     if (!S.engine || !bc) return;
     const g = GAMES[S.pub?.game?.type];
@@ -271,6 +289,10 @@ export async function joinSession({ backend, ep, me, show, demo, opts = {} }) {
 }
 
 // Recover a session's tracks object for downloads with readable names.
+export function listenPref() {
+  try { return localStorage.getItem('gf.listen') !== '0'; } catch { return true; }
+}
+
 export function trackFileName(show, ep, tr) {
   const ext = (tr.blob && tr.blob.type || '').includes('ogg') ? 'ogg' : (tr.blob && tr.blob.type || '').includes('mp4') ? 'm4a' : 'webm';
   return `${(show?.name || 'gameface').replace(/[^a-z0-9]+/gi, '-')}-ep${ep.number}-${String(tr.who).replace(/[^a-z0-9]+/gi, '-')}-starts-at-${(tr.t0 / 1000).toFixed(2)}s.${ext}`;

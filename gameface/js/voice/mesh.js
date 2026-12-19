@@ -56,7 +56,7 @@ export function createMesh({ live, me, session, stream, iceServers, listenOnly =
     };
     const wire = dc => {
       p.dc = dc;
-      dc.onopen = () => { ev.emit('state'); for (const m of p.queue.splice(0)) dc.send(m); };
+      dc.onopen = () => { ev.emit('state'); for (const m of p.queue.splice(0)) dc.send(m); ev.emit('open', p.uid); };
       dc.onclose = () => ev.emit('state');
       dc.onmessage = e => { let m; try { m = JSON.parse(e.data); } catch { return; } handleData(p, m); };
     };

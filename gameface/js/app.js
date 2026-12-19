@@ -73,7 +73,7 @@ function Chrome({ children, bare, studio, route }) {
     <main class=${studio ? '' : 'page'} id="main">${children}</main>
     ${!bare && !studio ? html`<${Footer}/>` : null}
     ${!bare && !studio ? html`<${TabBar} route=${route}/>` : null}
-    ${demo && !bare ? html`<${DemoBar}/>` : null}
+    ${demo && !bare && route?.name !== 'watch' ? html`<${DemoBar} compact=${studio}/>` : null}
     <${Toasts}/><${DialogHost}/>`;
 }
 
@@ -111,7 +111,7 @@ function Topbar({ route, studio }) {
       <button class="btn icon sm ghost" title=${'Theme: ' + theme} aria-label=${'Theme: ' + theme + '. Switch to ' + nextTheme}
         onClick=${() => setTheme(nextTheme)}><${Icon} name=${theme === 'dark' ? 'moon' : theme === 'light' ? 'sun' : 'smile'}/></button>
       ${isAdmin ? html`<a class="btn icon sm ghost" href="#admin" title="Show settings" aria-label="Show settings"><${Icon} name="gear"/></a>` : null}
-      ${me ? html`<a class="me-btn" href="#me" title="Your profile and avatar"><${Face} m=${me} size=${40}/><span style="font-weight:900">${me.name}</span></a>` : null}
+      ${me ? html`<a class="me-btn" href="#me" title="Your profile and avatar"><${Face} m=${me} size=${40}/><span class="me-name" style="font-weight:900">${me.name}</span></a>` : null}
     </div>
   </div></header>`;
 }
@@ -134,17 +134,17 @@ function Footer() {
 }
 
 // Demo mode: switch which cast member you are, reset the data.
-function DemoBar() {
+function DemoBar({ compact }) {
   const s = useStore();
   const [open, setOpen] = useState(false);
   const me = meOf(s);
   const be = s.backend;
   if (!be || !be.demo) return null;
-  return html`<div class="demo-flag">
+  return html`<div class=${'demo-flag' + (compact ? ' compact' : '')}>
     <div class="card" style="padding:8px 10px;display:flex;align-items:center;gap:8px;box-shadow:var(--shadow)">
       <span class="chip grape">DEMO</span>
       <button class="btn sm" onClick=${() => setOpen(!open)} aria-expanded=${open}>
-        ${me ? html`<${Face} m=${me} size=${24}/>` : null}<span>Playing as ${me?.name || '…'}</span><${Icon} name=${open ? 'down' : 'up'}/></button>
+        ${me ? html`<${Face} m=${me} size=${24}/>` : null}<span class="demo-who">Playing as ${me?.name || '…'}</span><${Icon} name=${open ? 'down' : 'up'}/></button>
     </div>
     ${open ? html`<div class="card pad" style="position:absolute;bottom:62px;left:0;width:290px;display:flex;flex-direction:column;gap:10px">
       <b>Switch seat</b>

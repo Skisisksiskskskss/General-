@@ -9,6 +9,7 @@ import { byUid, GameBadge, epLabel, whenText, finaleTag } from './common.js';
 import { fmtClock, fmtDate, copyText, downloadText, safeFile } from '../lib/util.js';
 import { audacityLabels, csv, chapters, notesFor, describe } from '../studio/exports.js';
 import { capabilities } from '../env.js';
+import { SavedTakes } from '../studio/takes.js';
 
 export function EpisodePage({ id }) {
   const s = useStore();
@@ -53,6 +54,7 @@ export function EpisodePage({ id }) {
       <${Timeline} ep=${ep} map=${map} names=${names}/>
       <${EditorKit} ep=${ep} names=${names} show=${s.show} canEdit=${canEdit}/>
     </div>` : null}
+    ${!s.demo ? html`<${SavedTakes} ep=${ep} show=${s.show} members=${s.members}/>` : null}
   </div>`;
 }
 

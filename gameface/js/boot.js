@@ -22,7 +22,7 @@ export async function boot() {
   window.__gf = { backend, store };
   store.set({ backend, demo: !!backend.demo });
   backend.auth.onChange(user => store.set({ user }));
-  if (backend.onStatus) backend.onStatus((status, info) => store.set({ boot: status, statusInfo: info || null }));
+  if (backend.onStatus) backend.onStatus((status, info) => store.set({ boot: status, statusInfo: info || null, ...(status === 'error' ? { error: String(info || 'Unknown error') } : {}) }));
   else store.set({ boot: 'ready' });
   backend.watchAll(data => store.set(data));
 }

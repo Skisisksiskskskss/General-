@@ -8,7 +8,7 @@ export const FX_KEEP = 14;
 
 export function blankPub(ep) {
   return {
-    v: 0, epId: ep.id, hostUid: ep.hostUid, players: ep.playerUids || [], sitOut: ep.sitOutUid || null,
+    v: 0, run: newId(6), epId: ep.id, hostUid: ep.hostUid, players: ep.playerUids || [], sitOut: ep.sitOutUid || null,
     phase: 'lobby', startedAt: null, endedAt: null,
     scores: Object.fromEntries((ep.playerUids || []).map(u => [u, 0])),
     game: { type: ep.game?.type || 'freestyle', stage: 'idle' },
@@ -167,7 +167,7 @@ export function createEngine({ backend, ep, priv, show: showIn, onState, demo })
     const target = req.target;
     st.pub.buys[req.uid] = (st.pub.buys[req.uid] || 0) + 1;
     pendingLedger.push({ uid: req.uid, amount: -req.cost, kind: 'purchase', episodeId: ep.id, item: req.item, note: `Used ${req.name}${target ? ' on ' + (req.targetName || '') : ''}` });
-    flushLedger();
+    flushLedger().catch(e => console.warn('ledger write failed; it is retried when the results are saved', e));
     const purchase = { uid: req.uid, item: req.item, target: target || null, cost: req.cost, t: ctx.t() };
     st.priv.purchases = [...(st.priv.purchases || []), purchase];
     log(st, { kind: 'item', uid: req.uid, text: `Used ${req.name}${target ? ' on ' + (req.targetName || '') : ''}` });
@@ -198,11 +198,20 @@ export function createEngine({ backend, ep, priv, show: showIn, onState, demo })
 
   // Wallet writes are queued so a flaky connection can't lose them.
   const pendingLedger = [];
-  async function flushLedger() {
-    while (pendingLedger.length) {
-      const row = pendingLedger[0];
-      try { await backend.addLedger(row); pendingLedger.shift(); } catch (e) { console.warn('ledger retry', e); await new Promise(r => setTimeout(r, 2000)); }
-    }
+  // One flush at a time: two overlapping loops would both write pendingLedger[0] (charging a wallet twice).
+  let flushing = null;
+  function flushLedger() {
+    if (!flushing) flushing = (async () => {
+      try {
+        let tries = 0;
+        while (pendingLedger.length) {
+          const row = pendingLedger[0];
+          try { await backend.addLedger(row); pendingLedger.shift(); tries = 0; }
+          catch (e) { console.warn('ledger retry', e); if (++tries >= 5) throw e; await new Promise(r => setTimeout(r, 2000)); }
+        }
+      } finally { flushing = null; }
+    })();
+    return flushing;
   }
 
   function playerInput(inp) {

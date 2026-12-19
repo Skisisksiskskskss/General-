@@ -10,7 +10,8 @@ import { GAMES } from '../games/index.js';
 import { GAME_NAMES, balances, itemsFor, withDefaults, payoutsFor, winnersOf } from '../data/rules.js';
 import { StageView } from '../stage/stage.js';
 import { SFX_NAMES, sfxEnabled, setSfxEnabled, playSfx } from '../stage/sfx.js';
-import { joinSession, getSession, trackFileName } from './session.js';
+import { joinSession, getSession, trackFileName, listenPref } from './session.js';
+import { SavedTakes } from './takes.js';
 import { meterFor, levelHub } from '../voice/levels.js';
 import { capabilities } from '../env.js';
 import { speechSupported } from './listener.js';
@@ -108,6 +109,8 @@ function Preflight({ ep, me, onJoined }) {
         </div>
       </div>
       ${demo ? html`<${Notice} icon="sparkle">Demo studio: the other seats are played by bots so you can try everything alone. Switch seats with the DEMO button to see the show from a player's side.</${Notice}>` : null}
+      ${!demo ? html`<${SavedTakes} ep=${ep} show=${s.show} members=${s.members} unfinishedOnly
+        intro="Looks like the studio closed early on this computer. These parts were saved as they recorded: save them now and send them to the editor with the rest."/>` : null}
       <div class="row" style="justify-content:flex-end">
         <a class="btn" href=${href('ep', ep.id)}>Back</a>
         <button class="btn primary lg" disabled=${joining} onClick=${join}><${Icon} name="door"/>${joining ? 'Joining…' : 'Enter the studio'}</button>
@@ -191,7 +194,8 @@ function Room({ S: S0, ep, onLeft }) {
           <div class="row tight" style="flex-wrap:wrap">${EMOTES.map(([k, l]) => html`<button class="btn sm" key=${k} onClick=${() => S.emote(k)}>${l}</button>`)}</div>
           <${Toggle} checked=${sfxEnabled()} onChange=${v => { setSfxEnabled(v); playSfx('pop', true); }} label="Sound effects"/>
           ${S.bots ? html`<${Toggle} checked=${botVoiceOn()} onChange=${v => { setBotVoice(v); S.resumeAudio(); }} label="Bot voices"/>` : null}
-          ${!S.demo ? html`<span class="tiny muted">Listening for the secret word: ${S.speech === 'listening' ? 'on' : S.speech}</span>` : null}
+          ${S.canListen ? html`<${Toggle} checked=${listenPref()} onChange=${v => S.setListening(v)} label="Listen for the secret word"/>
+            <span class="tiny muted">${S.speech === 'listening' ? 'Listening on your mic. Only the host sees what it hears.' : listenPref() ? 'Starting…' : 'Off. The host can still award it by hand.'}</span>` : null}
         </div>
       </aside>
 
@@ -390,7 +394,8 @@ function WrapUp({ S, ep, pub, map, host, onLeft }) {
   async function save() {
     setSaving(true);
     try {
-      if (S.recording) await S.stopRecording();
+      // The results never wait long on the recorder: the track keeps finishing in the background.
+      if (S.recording) await Promise.race([S.stopRecording().catch(() => {}), new Promise(r => setTimeout(r, 6000))]);
       await S.engine.finalize();
       setSaved(true);
       toast('Results saved. Wallets paid out.', 'coin', 5000);

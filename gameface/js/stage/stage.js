@@ -50,7 +50,7 @@ export function StageView({ pub, members, extras = {}, embed, sound = false, sho
   const recentPts = fx.points;
 
   return html`<div class=${'stage-shell' + (embed ? ' embed' : '')} ref=${shell}>
-    <div class="stage" style=${`transform:scale(${scale}) translate(-50%,-50%)`}>
+    <div class=${'stage' + (fx.says?.length ? ' has-cap' : '')} style=${`transform:scale(${scale}) translate(-50%,-50%)`}>
       <div class="wall"></div><div class="floor"></div>
       <div class="curtain l"></div><div class="curtain r"></div>
       <div class="marquee" style=${live || ended ? 'transform:translateX(-50%) scale(.62);transform-origin:50% 0;top:14px' : ''}>
@@ -65,8 +65,8 @@ export function StageView({ pub, members, extras = {}, embed, sound = false, sho
       ${live && pub.card ? html`<div class="center-card" style="top:220px" key=${pub.card.id}><div class=${'big-card ' + (pub.card.color || 'sun')} style="font-size:76px;max-width:1400px;animation:pop .45s var(--bounce)">${pub.card.text}</div></div>` : null}
       ${pub.picker ? html`<${Picker} p=${pub.picker} map=${map}/>` : null}
       ${pub.overlay === 'scores' ? html`<${ScoreOverlay} pub=${pub} map=${map}/>` : null}
-      ${ended ? html`<div class="center-card" style="top:190px">
-        <div class="big-card sun" style="font-size:90px;transform:rotate(-2deg)">${winners.length > 1 ? 'IT’S A TIE!' : 'WINNER!'}</div>
+      ${ended ? html`<div class="center-card" style="top:128px;gap:14px">
+        <div class="big-card sun" style="font-size:84px;transform:rotate(-2deg)">${winners.length > 1 ? 'IT’S A TIE!' : 'WINNER!'}</div>
         <div class="big-card" style="font-size:64px">${winners.map(u => map[u]?.name).join(' & ')}</div>
         ${pub.secret?.word && pub.secret.state !== 'found' ? html`<div class="big-card" style="font-size:34px;background:var(--grape);color:#fff">The secret word was “${pub.secret.word}”</div>` : null}</div>` : null}
 
@@ -268,11 +268,13 @@ export function StagePage({ id }) {
   useEffect(() => {
     if (!s.backend || !id) return;
     const live = s.backend.live(id);
-    const off = live.watchState(p => setPub(p));
+    let relayedAt = 0;
+    const off = live.watchState(p => { if (Date.now() - relayedAt > 5000) setPub(p); });
     let bc = null;
     try { bc = new BroadcastChannel('gf-stage-' + id); } catch { /* not available */ }
     if (bc) bc.onmessage = e => {
       const m = e.data || {};
+      if (m.type === 'pub' && m.pub) { relayedAt = Date.now(); setPub(m.pub); }
       if (m.type === 'levels') for (const [u, v] of Object.entries(m.v || {})) levelHub.set(u, v);
       if (m.type === 'extras') setExtras(m.extras || {});
       if (m.type === 'emote') emoteFor(m.uid, m.name);
