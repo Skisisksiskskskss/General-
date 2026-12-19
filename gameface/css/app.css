@@ -83,7 +83,7 @@ code{overflow-wrap:anywhere;font-size:14px;background:var(--bg-2);border-radius:
 @keyframes spin{to{transform:rotate(360deg)}}
 
 /* ---------- top bar ---------- */
-.topbar{position:sticky;top:0;z-index:40;background:var(--card);border-bottom:3px solid var(--edge)}
+.topbar{position:sticky;top:0;z-index:40;background:var(--card);border-bottom:3px solid var(--edge);padding-top:env(safe-area-inset-top)}
 .topbar .wrap{display:flex;align-items:center;gap:14px;height:68px}
 .brand{display:flex;align-items:center;gap:10px;text-decoration:none;flex:none}
 .brand-word{font:400 30px/1 var(--display);color:var(--sun);-webkit-text-stroke:2.5px var(--line);paint-order:stroke fill;

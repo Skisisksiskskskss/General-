@@ -83,8 +83,8 @@ function Preflight({ ep, me, onJoined }) {
     ['Browser', isChromium ? 'Chrome or Edge — good' : 'Use Chrome or Edge for speech detection', isChromium],
     ['Microphone', caps.mic ? (testing ? 'Working' : 'Click Test to check it') : 'Not available here', caps.mic && !!testing],
     ['Voice chat', caps.rtc && !caps.framed ? 'Ready' : demo ? 'Demo: the other seats are bots' : 'Not available here', caps.rtc && !caps.framed],
-    ['Secret word listening', speechSupported() ? 'Ready (Chrome sends audio to Google for transcription)' : 'Not supported in this browser', speechSupported()],
-    ['Local recording', caps.recorder ? 'Your mic is recorded on this computer' : 'Not supported', caps.recorder]
+    ['Secret word listening', caps.framed ? 'Not in this preview (bots say their lines out loud instead)' : speechSupported() ? 'Ready (Chrome sends audio to Google for transcription)' : 'Not supported in this browser', speechSupported() && !caps.framed],
+    ['Local recording', caps.framed ? 'Not in this preview' : demo ? 'Off in the demo; on the real site your mic is recorded on this computer' : caps.recorder ? 'Your mic is recorded on this computer' : 'Not supported', caps.recorder && !caps.framed && !demo]
   ];
   return html`<div class="wrap section" style="max-width:900px">
     <div class="card pad-lg stack">

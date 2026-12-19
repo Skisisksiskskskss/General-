@@ -6,7 +6,7 @@ import { Icon, LogoFace } from '../ui/icons.js';
 import { Notice, toast, Field } from '../ui/kit.js';
 import { Avatar } from '../avatar/anim.js';
 import { PRESETS } from '../avatar/schema.js';
-import { readConfig, saveConfig, clearConfig, detectEnv } from '../env.js';
+import { readConfig, saveConfig, clearConfig, detectEnv, capabilities } from '../env.js';
 import { copyText, bytesFromB64 } from '../lib/util.js';
 import { inviteLink } from './admin.js';
 import { safeStorage } from '../data/local.js';
@@ -111,6 +111,7 @@ export function SetupPage() {
   const [text, setText] = useState('');
   const [rules, setRules] = useState('');
   const parsed = parseConfig(text);
+  const framed = capabilities().framed;
   useEffect(() => { fetch('firestore.rules').then(r => (r.ok ? r.text() : '')).then(setRules).catch(() => setRules('')); }, []);
   const copyRules = () => copyText(rules).then(() => toast('Rules copied', 'good'), () => toast('Copy failed', 'bad'));
 
@@ -130,6 +131,7 @@ export function SetupPage() {
     <span class="chip sun" style="align-self:flex-start"><${Icon} name="wand"/>One-time setup · about 15 minutes</span>
     <h1 style="margin:0">Make it real</h1>
     <p style="font-size:18px;margin:0">The demo lives in your browser. To share the site with the other four, connect it to a free Firebase project (Google's app backend). One person does this once.</p>
+    ${framed ? html`<${Notice} kind="warn" icon="info">This is a preview inside Claude, and previews can't sign in, reach Firebase, use microphones or connect people. Put the site online first (GitHub Pages or Firebase Hosting, both free; <b>SETUP.md</b> in the code walks through it), then do these steps there.</${Notice}>` : null}
     <ol class="setup-steps">
       <li><b>Create a project.</b> Go to <a href="https://console.firebase.google.com" target="_blank" rel="noopener">console.firebase.google.com</a>, add a project (call it anything, Analytics off). The free Spark plan is plenty.</li>
       <li><b>Turn on Google sign-in.</b> Build → Authentication → Get started → Sign-in method → Google → Enable.</li>
@@ -144,7 +146,7 @@ export function SetupPage() {
     ${text && !parsed ? html`<${Notice} kind="warn" icon="alert">That doesn't look complete yet. It needs at least apiKey, projectId and appId.</${Notice}>` : null}
     ${parsed ? html`<${Notice} icon="check">Found project <b>${parsed.projectId}</b>.</${Notice}>` : null}
     <div class="row">
-      <button class="btn xl primary" disabled=${!parsed} onClick=${() => { saveConfig(parsed); reloadInto('real'); }}><${Icon} name="door" size=${28}/>Connect & sign in</button>
+      <button class="btn xl primary" disabled=${!parsed || framed} onClick=${() => { saveConfig(parsed); reloadInto('real'); }}><${Icon} name="door" size=${28}/>Connect & sign in</button>
     </div>
     <p class="small muted" style="margin:0">The first person to sign in becomes the admin. Then copy the invite link from Settings → Members and send it to the others. Want everyone to connect automatically without an invite link? Put the config in <code>config.js</code> (see SETUP.md).</p>
     <div class="divider"></div>
