@@ -45,22 +45,24 @@ export function App() {
   if (boot === 'pending') return html`<${Chrome} bare><${PendingPage}/></${Chrome}>`;
   if (boot === 'blocked') return html`<${Chrome} bare><${BlockedPage}/></${Chrome}>`;
 
-  if (route.name === 'stage') return html`<${StagePage} id=${route.arg}/><${Toasts}/>`;
-  if (route.name === 'studio') return html`<${Chrome} studio><${StudioPage} id=${route.arg}/></${Chrome}>`;
+  if (route.name === 'stage') return html`<${StagePage} id=${route.arg} key=${route.arg}/><${Toasts}/>`;
+  if (route.name === 'studio') return html`<${Chrome} studio><${StudioPage} id=${route.arg} key=${route.arg}/></${Chrome}>`;
 
   let page;
+  // Pages for one episode or member are keyed by it, so moving straight from one
+  // to another starts fresh instead of carrying over the last one's form state.
   switch (route.name) {
     case 'cast': page = html`<${CastPage}/>`; break;
-    case 'member': page = html`<${MemberPage} uid=${route.arg}/>`; break;
+    case 'member': page = html`<${MemberPage} uid=${route.arg} key=${route.arg}/>`; break;
     case 'me': page = html`<${MePage}/>`; break;
     case 'episodes': page = html`<${EpisodesPage}/>`; break;
-    case 'ep': page = html`<${EpisodePage} id=${route.arg}/>`; break;
-    case 'plan': page = html`<${PlanPage} id=${route.arg}/>`; break;
+    case 'ep': page = html`<${EpisodePage} id=${route.arg} key=${route.arg}/>`; break;
+    case 'plan': page = html`<${PlanPage} id=${route.arg} key=${route.arg}/>`; break;
     case 'standings': page = html`<${StandingsPage}/>`; break;
     case 'shop': page = html`<${ShopPage}/>`; break;
     case 'rules': page = html`<${RulesPage}/>`; break;
     case 'admin': page = html`<${AdminPage}/>`; break;
-    case 'watch': page = html`<${WatchPage} type=${route.arg}/>`; break;
+    case 'watch': page = html`<${WatchPage} type=${route.arg} key=${route.arg}/>`; break;
     default: page = html`<${HomePage}/>`;
   }
   return html`<${Chrome} route=${route}>${page}</${Chrome}>`;

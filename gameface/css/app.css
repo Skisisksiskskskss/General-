@@ -195,6 +195,12 @@ input[type=color]{width:46px;height:46px;border:3px solid var(--edge);border-rad
 .swatch{width:34px;height:34px;border-radius:50%;border:3px solid var(--edge);cursor:pointer;padding:0;transition:transform .15s var(--bounce)}
 .swatch:hover{transform:scale(1.12)}
 .swatch.on{box-shadow:0 0 0 3px var(--card),0 0 0 6px var(--edge);transform:scale(1.08)}
+/* thumbnail maker */
+.thumb-grid{display:grid;grid-template-columns:minmax(0,1.65fr) minmax(250px,1fr);gap:22px;align-items:start}
+.thumb-img{display:block;width:100%;height:auto;aspect-ratio:16/9;border:3px solid var(--edge);border-radius:14px;box-shadow:var(--shadow);background:var(--bg-2)}
+.thumb-wait{display:grid;place-items:center;color:var(--muted);font-weight:800}
+.thumb-card .tabs{flex-wrap:wrap}
+@media (max-width:900px){.thumb-grid{grid-template-columns:1fr}}
 
 /* ---------- tabs ---------- */
 .tabs{display:flex;gap:6px;flex-wrap:wrap}

@@ -10,6 +10,7 @@ import { fmtClock, fmtDate, copyText, downloadText, safeFile } from '../lib/util
 import { audacityLabels, csv, chapters, notesFor, describe } from '../studio/exports.js';
 import { capabilities } from '../env.js';
 import { SavedTakes } from '../studio/takes.js';
+import { ThumbMaker } from './thumb.js';
 
 export function EpisodePage({ id }) {
   const s = useStore();
@@ -54,6 +55,7 @@ export function EpisodePage({ id }) {
       <${Timeline} ep=${ep} map=${map} names=${names}/>
       <${EditorKit} ep=${ep} names=${names} show=${s.show} canEdit=${canEdit}/>
     </div>` : null}
+    ${done ? html`<${ThumbMaker} ep=${ep} map=${map} show=${s.show}/>` : null}
     ${!s.demo ? html`<${SavedTakes} ep=${ep} show=${s.show} members=${s.members}/>` : null}
   </div>`;
 }
