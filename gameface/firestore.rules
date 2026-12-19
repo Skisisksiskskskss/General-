@@ -1,0 +1,80 @@
+rules_version = '2';
+// Gameface security rules. Only approved members can read anything. The first person
+// to sign in becomes the admin and approves the others. The secret word and the game
+// content live in priv/{episode}, readable only by that episode's host.
+service cloud.firestore {
+  match /databases/{db}/documents {
+    function signedIn() { return request.auth != null; }
+    function myDoc() { return /databases/$(db)/documents/members/$(request.auth.uid); }
+    function isMember() { return signedIn() && exists(myDoc()) && get(myDoc()).data.status == 'member'; }
+    function isAdmin() { return isMember() && get(myDoc()).data.role == 'admin'; }
+    function hostOf(epId) { return get(/databases/$(db)/documents/episodes/$(epId)).data.hostUid; }
+    function isHostOf(epId) { return isMember() && exists(/databases/$(db)/documents/episodes/$(epId)) && hostOf(epId) == request.auth.uid; }
+
+    // Settings.
+    match /show/main {
+      allow read: if isMember();
+      allow write: if isAdmin();
+    }
+    // Who the first admin is. Written once, by the first person to sign in.
+    match /show/admin {
+      allow read: if signedIn();
+      allow create: if signedIn() && request.resource.data.uid == request.auth.uid;
+      allow update, delete: if false;
+    }
+
+    match /members/{uid} {
+      allow read: if isMember() || (signedIn() && request.auth.uid == uid);
+      // Joining: you can only create your own doc, as a pending member, unless you're the first admin.
+      allow create: if signedIn() && request.auth.uid == uid && request.resource.data.uid == uid && (
+        (request.resource.data.status == 'pending' && request.resource.data.role == 'member') ||
+        (request.resource.data.status == 'member' && request.resource.data.role == 'admin' &&
+          get(/databases/$(db)/documents/show/admin).data.uid == request.auth.uid)
+      );
+      // Members edit their own profile (name, tagline, avatar) but not their status or role.
+      allow update: if isAdmin() ||
+        (isMember() && request.auth.uid == uid && !request.resource.data.diff(resource.data).affectedKeys().hasAny(['status', 'role', 'uid']));
+      allow delete: if isAdmin();
+    }
+
+    match /episodes/{id} {
+      allow read, create, update: if isMember();
+      allow delete: if isAdmin() || (isMember() && resource.data.hostUid == request.auth.uid && resource.data.status != 'done');
+    }
+
+    // Wallet history. Entries are added, never edited; only the admin removes them.
+    match /ledger/{id} {
+      allow read, create: if isMember();
+      allow update: if false;
+      allow delete: if isAdmin();
+    }
+
+    // Host-only: the secret word, the game content, the crash backup.
+    match /priv/{epId} {
+      allow read, write: if isHostOf(epId);
+    }
+
+    // The studio room.
+    match /live/{epId} {
+      allow read: if isMember();
+      allow write: if isHostOf(epId);
+      match /cards/{uid} {
+        allow read: if isMember() && (request.auth.uid == uid || isHostOf(epId));
+        allow write: if isHostOf(epId);
+      }
+      match /inputs/{id} {
+        allow create: if isMember() && request.resource.data.from == request.auth.uid;
+        allow read, delete: if isHostOf(epId);
+      }
+      match /signals/{id} {
+        allow create: if isMember() && request.resource.data.fromUid == request.auth.uid;
+        allow read, delete: if isMember();
+      }
+      match /presence/{sid} {
+        allow read: if isMember();
+        allow create, update: if isMember() && request.resource.data.uid == request.auth.uid;
+        allow delete: if isMember();
+      }
+    }
+  }
+}
