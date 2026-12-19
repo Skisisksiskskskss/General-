@@ -55,7 +55,7 @@ export function EpisodePage({ id }) {
       <${Timeline} ep=${ep} map=${map} names=${names}/>
       <${EditorKit} ep=${ep} names=${names} show=${s.show} canEdit=${canEdit}/>
     </div>` : null}
-    ${done ? html`<${ThumbMaker} ep=${ep} map=${map} show=${s.show}/>` : null}
+    ${done || ep.playerUids?.length ? html`<${ThumbMaker} ep=${ep} map=${map} show=${s.show}/>` : null}
     ${!s.demo ? html`<${SavedTakes} ep=${ep} show=${s.show} members=${s.members}/>` : null}
   </div>`;
 }

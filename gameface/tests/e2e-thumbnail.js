@@ -1,7 +1,7 @@
 // Demo-mode test of the thumbnail maker on a finished episode, no Firebase needed:
 // node tests/e2e-thumbnail.js [screenshot-dir]
 // Draws each layout, checks the picture is 1280×720 and changes with the options,
-// and that Download saves a PNG.
+// that Download saves a PNG, and that an unplayed episode gets a teaser instead.
 const { chromium } = require('playwright');
 const fs = require('fs');
 const path = require('path');
@@ -72,10 +72,18 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
     ok(await page.$eval('.thumb-card input[maxlength="24"]', i => i.value) === 'TIE!', 'a tied episode gets a TIE! sticker');
     if (shots) await page.locator('.thumb-card').screenshot({ path: path.join(shots, 'thumb-tie.png') });
 
+    // Episode 8 hasn't been played: it gets a teaser starring its host instead.
     await page.goto(BASE + '#ep-ep8');
-    await page.waitForSelector('h1', { timeout: 15000 });
-    await sleep(500);
-    ok(!(await page.$('.thumb-card')), 'an upcoming episode has no thumbnail maker yet');
+    await page.waitForSelector(img, { timeout: 15000 });
+    await page.waitForFunction(() => document.querySelector('.thumb-card img.thumb-img')?.naturalWidth > 0, null, { timeout: 10000 });
+    ok((await page.textContent('.thumb-card h3')) === 'Teaser maker', 'an upcoming episode gets a teaser maker');
+    ok(await page.$eval('.thumb-card input[maxlength="24"]', i => i.value) === 'HOSTED BY PIP', 'the teaser’s sticker names the host');
+    const layoutTabs = await page.$eval('.thumb-card .tabs', t => [...t.querySelectorAll('button')].map(b => b.textContent.trim()));
+    ok(JSON.stringify(layoutTabs) === '["Host","Lineup"]', 'the teaser offers Host and Lineup, no Winner or Versus (' + layoutTabs.join(', ') + ')');
+    await changes('the teaser’s Lineup draws a new picture', () => page.click('.thumb-card .tabs >> nth=0 >> button:has-text("Lineup")'));
+    ok(await page.$eval('.thumb-card input[maxlength="24"]', i => i.value) === 'NEXT EPISODE!', 'the teaser’s Lineup sticker says NEXT EPISODE!');
+    ok(JSON.stringify(await size()) === '[1280,720]', 'the teaser is 1280×720 too');
+    if (shots) await page.locator('.thumb-card').screenshot({ path: path.join(shots, 'thumb-teaser.png') });
   } catch (e) {
     ok(false, 'unexpected: ' + (e.stack || e));
   } finally {

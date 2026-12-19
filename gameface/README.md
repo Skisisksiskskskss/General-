@@ -8,7 +8,8 @@ replaces "record on Google Meet and keep score in our heads" with one place for:
   see every past episode with results, a timeline and an editor kit.
 - **Thumbnail maker**: every finished episode can draw its own 1280×720 YouTube
   thumbnail from the cast's avatars: Winner, Lineup or Versus layouts, your headline
-  and sticker, eight backgrounds, and a spoiler-free "All gasping" option.
+  and sticker, eight backgrounds, and a spoiler-free "All gasping" option. Before an
+  episode is played, the same card makes a teaser starring the host.
 - **Studio**: built-in voice chat for the five of you, the host's game controls and
   toolbox, players' panels, the shop, and everyone's local recording.
 - **Secret-word detector**: each player's browser listens on their own mic; the host
@@ -92,5 +93,6 @@ tests/                     static server, screenshot flows, Firebase emulator en
   the buzz-off with bots (wrong answer, lockout, right answer) and a bot-only show that
   must end with one winner.
 - `node tests/e2e-thumbnail.js` runs in demo mode: each thumbnail layout and option
-  redraws the 1280×720 picture, a tie gets its own sticker, and Download saves a PNG.
+  redraws the 1280×720 picture, a tie gets its own sticker, Download saves a PNG, and
+  an unplayed episode gets the host teaser instead.
 - `node tests/flow.js script.json` runs scripted browser steps with screenshots.

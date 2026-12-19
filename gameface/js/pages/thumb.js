@@ -352,11 +352,15 @@ export async function drawThumbnail(canvas, ep, map, show, o) {
   canvas.height = H;
   const ctx = canvas.getContext('2d');
   await fontsReady();
-  const wins = winnersOf(ep);
-  const P = (ep.playerUids || []).map(uid => {
+  // A finished episode stars its winners. A teaser for one that hasn't been
+  // played stars the host, with the players around them.
+  const teaser = isTeaser(ep);
+  const wins = teaser ? [ep.hostUid] : winnersOf(ep);
+  const cast = teaser ? [ep.hostUid, ...(ep.playerUids || []).filter(u => u !== ep.hostUid)].filter(Boolean) : (ep.playerUids || []);
+  const P = cast.map(uid => {
     const win = wins.includes(uid);
     const mood = o.faces === 'react' ? (win ? 'win' : 'shock') : o.faces === 'shock' ? 'shock' : null;
-    return { uid, win, mood, avatar: map[uid]?.avatar, score: ep.scores?.[uid] ?? 0 };
+    return { uid, win, mood, avatar: map[uid]?.avatar, score: teaser ? 0 : ep.scores?.[uid] ?? 0 };
   });
   const R = rng(o.seed || 1);
   const spot = await (LAYOUTS[o.layout] || winnerLayout)(ctx, P, o, R);
@@ -375,7 +379,13 @@ export async function drawThumbnail(canvas, ep, map, show, o) {
   return canvas;
 }
 
-export function autoSticker(ep, layout) {
+export const isTeaser = ep => ep.status !== 'done';
+
+export function autoSticker(ep, layout, map = {}) {
+  if (isTeaser(ep)) {
+    const host = map[ep.hostUid]?.name;
+    return layout === 'winner' && host ? `HOSTED BY ${host.toUpperCase()}` : 'NEXT EPISODE!';
+  }
   const wins = winnersOf(ep);
   const sudden = (ep.timeline || []).some(e => e.text === 'Won sudden death');
   if (layout === 'winner') return wins.length > 1 ? 'TIE!' : sudden ? 'SUDDEN DEATH WIN!' : 'WINNER!';
@@ -387,7 +397,8 @@ export function autoSticker(ep, layout) {
 export function ThumbMaker({ ep, map, show }) {
   const caps = capabilities();
   const players = ep.playerUids || [];
-  const wins = winnersOf(ep);
+  const teaser = isTeaser(ep);
+  const wins = teaser ? [] : winnersOf(ep);
   const [layout, setLayout] = useState(wins.length > 2 ? 'lineup' : 'winner');
   const [headline, setHeadline] = useState(String(ep.title || 'Episode ' + ep.number).toUpperCase());
   const [sticker, setSticker] = useState(null);   // null follows the layout
@@ -399,8 +410,9 @@ export function ThumbMaker({ ep, map, show }) {
   const [url, setUrl] = useState(null);
   const [failed, setFailed] = useState(false);
   const blob = useRef(null), urlRef = useRef(null);
-  const stickerText = sticker ?? autoSticker(ep, layout);
-  const looks = players.map(u => JSON.stringify(map[u]?.avatar || null)).join('|');
+  const stickerText = sticker ?? autoSticker(ep, layout, map);
+  const looks = [ep.hostUid, ...players].map(u => JSON.stringify(map[u]?.avatar || null)).join('|')
+    + (teaser ? '|' + (map[ep.hostUid]?.name || '') : '');
 
   useEffect(() => {
     let live = true;
@@ -421,7 +433,7 @@ export function ThumbMaker({ ep, map, show }) {
       }
     }, 160);
     return () => { live = false; clearTimeout(t); };
-  }, [ep.id, ep.number, ep.title, looks, show?.name, layout, headline, stickerText, color, faces, epBadge, logo, seed]);
+  }, [ep.id, ep.number, ep.title, ep.status, looks, show?.name, layout, headline, stickerText, color, faces, epBadge, logo, seed]);
 
   useEffect(() => () => { if (urlRef.current) URL.revokeObjectURL(urlRef.current); }, []);
 
@@ -436,7 +448,7 @@ export function ThumbMaker({ ep, map, show }) {
   }
   function download() {
     if (!blob.current) return toast('Still drawing. Try again in a second.');
-    downloadBlob(safeFile(`${show?.name || 'gameface'}-ep${ep.number}-thumbnail`) + '.png', blob.current);
+    downloadBlob(safeFile(`${show?.name || 'gameface'}-ep${ep.number}-${teaser ? 'teaser' : 'thumbnail'}`) + '.png', blob.current);
   }
   async function copy() {
     try {
@@ -448,16 +460,19 @@ export function ThumbMaker({ ep, map, show }) {
     }
   }
 
-  const tip = layout === 'winner' ? 'This one shows who won. For a spoiler-free thumbnail, pick Lineup or Versus with “All gasping”.'
+  const tip = teaser ? 'A teaser to post before you record. Once the episode is played, this turns into the thumbnail maker.'
+    : layout === 'winner' ? 'This one shows who won. For a spoiler-free thumbnail, pick Lineup or Versus with “All gasping”.'
     : faces === 'react' ? 'The faces give the winner away. “All gasping” keeps it a secret.'
     : 'Spoiler-free: nobody looks like the winner.';
+  const layouts = teaser ? [['winner', 'Host', 'mic'], ['lineup', 'Lineup', 'cast']]
+    : [['winner', 'Winner', 'crown'], ['lineup', 'Lineup', 'cast'], ...(players.length > 1 ? [['versus', 'Versus', 'bolt']] : [])];
 
   return html`<div class="card pad stack thumb-card">
-    <div class="card-title"><${Icon} name="palette"/><h3>Thumbnail maker</h3><span class="chip">1280 × 720</span></div>
+    <div class="card-title"><${Icon} name="palette"/><h3>${teaser ? 'Teaser maker' : 'Thumbnail maker'}</h3><span class="chip">1280 × 720</span></div>
     <div class="thumb-grid">
       <div class="stack tight">
         ${url ? html`<img class="thumb-img" src=${url} width=${W} height=${H} alt=${'Thumbnail for episode ' + ep.number}/>`
-          : html`<div class="thumb-img thumb-wait">${failed ? 'The thumbnail could not be drawn here.' : 'Drawing…'}</div>`}
+          : html`<div class="thumb-img thumb-wait">${failed ? 'The picture could not be drawn here.' : 'Drawing…'}</div>`}
         <div class="row" style="flex-wrap:wrap">
           ${!caps.framed ? html`<button class="btn primary" onClick=${download} disabled=${!url}><${Icon} name="download"/>Download PNG</button>` : null}
           <button class="btn" onClick=${copy} disabled=${!url}><${Icon} name="copy"/>Copy</button>
@@ -465,11 +480,11 @@ export function ThumbMaker({ ep, map, show }) {
         </div>
         <p class="small muted" style="margin:0">${caps.framed
           ? 'Downloads are off in this preview: right-click the picture and choose “Save image as…”.'
-          : 'The size YouTube asks for. Upload it as the episode’s custom thumbnail.'}</p>
+          : teaser ? 'Post it wherever your viewers hang out.' : 'The size YouTube asks for. Upload it as the episode’s custom thumbnail.'}</p>
       </div>
       <div class="stack">
         <div class="field"><span>Layout</span>
-          <${Tabs} value=${layout} onChange=${pickLayout} options=${[['winner', 'Winner', 'crown'], ['lineup', 'Lineup', 'cast'], ...(players.length > 1 ? [['versus', 'Versus', 'bolt']] : [])]}/></div>
+          <${Tabs} value=${layout} onChange=${pickLayout} options=${layouts}/></div>
         <label class="field"><span>Headline <span class="muted" style="font-weight:700">· short reads best on phones</span></span>
           <input value=${headline} maxlength="60" onInput=${e => setHeadline(e.target.value)} placeholder="What happened?"/></label>
         <label class="field"><span>Sticker</span>
