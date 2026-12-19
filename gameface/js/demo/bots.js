@@ -3,11 +3,11 @@
 // has any), move their mouths, give clues, buzz, draw, argue, vote, shop, and one of them
 // eventually blurts out the secret word so you can see the detector catch it.
 import { levelHub } from '../voice/levels.js';
-import { ASSOC, WRONG_GUESSES, fillerFor } from '../games/packs.js';
+import { ASSOC, WRONG_GUESSES, fillerFor, TRIVIA } from '../games/packs.js';
 import { doodleFor } from './doodles.js';
 import { EMOTES } from '../avatar/anim.js';
 import { normWord, pick, shuffle, uid as newId, hashStr } from '../lib/util.js';
-import { balances, itemsFor, withDefaults } from '../data/rules.js';
+import { balances, itemsFor, withDefaults, winnersOf } from '../data/rules.js';
 
 const VOICE_KEY = 'gf.botvoice';
 export function botVoiceOn() { try { return localStorage.getItem(VOICE_KEY) !== 'off'; } catch { return true; } }
@@ -68,7 +68,8 @@ export function startBots(S, { autopilot = false, allSeats = false, members = []
   const srcFor = new Set();
   const nameOf = uid => members.find(m => m.uid === uid)?.name || 'Someone';
   const used = new Map();                         // word number -> Set of clue words
-  let secretPlan = null, secretSaid = false, lastChatter = Date.now(), shopPlan = null, startedAt = 0;
+  let secretPlan = null, secretSaid = false, lastChatter = Date.now(), shopPlan = null, startedAt = 0, suddenAsked = false;
+  const tbAsked = new Set(), tbRight = new Map();
   const B = { autopilot: autopilot || allSeats, allSeats, stop, replay, say };
 
   function once(key, ms, fn) {
@@ -160,6 +161,8 @@ export function startBots(S, { autopilot = false, allSeats = false, members = []
       });
     }
 
+    if (pub.tiebreak) return suddenDeath(st, pub, seats, hostBot);
+
     // One bot says the secret word at some point.
     const word = S.engine.secretWord;
     if (word && pub.secret.state === 'hidden' && seats.length) {
@@ -197,7 +200,58 @@ export function startBots(S, { autopilot = false, allSeats = false, members = []
 
   function endShow(pub, hostBot, line = "That's the show! Let's see who won.") {
     if (!hostBot) return;
-    once('end', 4200, () => { say(pub.hostUid, line); setTimeout(() => alive && act({ type: 'end' }), 1800); });
+    once('end', 4200, () => {
+      const cur = S.engine.state.pub;
+      const tied = winnersOf({ playerUids: cur.players, scores: cur.scores });
+      if (tied.length > 1 && !suddenAsked) {
+        suddenAsked = true;
+        say(cur.hostUid, `It's a tie between ${tied.map(nameOf).join(' and ')}! You know what that means. Sudden death!`);
+        setTimeout(() => alive && act({ type: 'tiebreak', op: 'start' }), 2200);
+        return;
+      }
+      say(cur.hostUid, line);
+      setTimeout(() => alive && act({ type: 'end' }), 1800);
+    });
+  }
+
+  // ---------- sudden death ----------
+  function suddenDeath(st, pub, seats, hostBot) {
+    const tb = pub.tiebreak, key = tb.id + ':' + tb.round;
+    if (hostBot && (tb.stage === 'ready' || tb.stage === 'missed')) once('tbq:' + key, tb.stage === 'ready' ? 3400 : 2600, () => {
+      const used = new Set((S.engine.state.priv.game?.questions || []).map(x => x.q));
+      const pool = TRIVIA.filter(([q]) => !used.has(q) && !tbAsked.has(q));
+      const [q, a] = pick(pool.length ? pool : TRIVIA);
+      tbAsked.add(q);
+      say(pub.hostUid, (tb.round ? 'Next question. ' : 'First right answer wins. ') + q);
+      setTimeout(() => alive && act({ type: 'tiebreak', op: 'ask', q, a }), 900);
+    });
+    if (tb.stage === 'open') for (const u of tb.uids) if (seats.includes(u) && !tb.out.includes(u))
+      once(`tbb:${key}:${tb.out.length}:${u}`, rand(1600, 5200) / skill(u), () => send(u, { type: 'tbuzz' }));
+    if (tb.stage === 'answer' && seats.includes(tb.buzz)) once(`tba:${key}:${tb.buzz}`, rand(900, 1500), () => {
+      const a = S.engine.state.priv.tiebreak?.a || '';
+      const right = !a || Math.random() < Math.min(0.9, 0.5 * skill(tb.buzz));
+      const wrongs = ['Seven', 'Blue', 'Paris', 'Mars', 'Twelve', 'Elephant', 'Gold', 'Africa', 'Ten', 'The moon'].filter(w => !sameAnswer(w, a));
+      const guess = right ? a : pick(wrongs);
+      tbRight.set(key + ':' + tb.buzz, right);
+      say(tb.buzz, guess ? `${cap(guess)}!` : 'Uh…', { caption: false });
+      send(tb.buzz, { type: 'tanswer', text: guess });
+    });
+    if (tb.stage === 'answer' && hostBot) {
+      const k = key + ':' + tb.buzz;
+      if (tbRight.has(k) || tb.typed) once('tbj:' + k, 2300, () => {
+        const a = S.engine.state.priv.tiebreak?.a || '';
+        const typed = S.engine.state.pub.tiebreak?.typed || '';
+        const ok = tbRight.has(k) ? tbRight.get(k) : sameAnswer(typed, a);
+        say(pub.hostUid, ok ? pick(['Correct! That wins it!', 'Yes! We have a winner!']) : pick(['Nope!', 'Wrong! Locked out.']));
+        act({ type: 'tiebreak', op: 'judge', ok });
+      });
+      else if (!seats.includes(tb.buzz)) once('tbt:' + k, 12000, () => {        // a human buzzed and never answered
+        const cur = S.engine.state.pub.tiebreak;
+        if (!cur || cur.stage !== 'answer' || cur.round !== tb.round || cur.buzz !== tb.buzz || cur.typed) return;
+        say(pub.hostUid, "Time's up!", { critical: false });
+        act({ type: 'tiebreak', op: 'judge', ok: false });
+      });
+    }
   }
 
   // ---------- Letter Clues ----------

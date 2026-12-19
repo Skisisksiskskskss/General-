@@ -54,6 +54,8 @@ export function dialog(opts) {
 }
 export const confirmBox = (title, body, ok = 'Yes', danger = false) => dialog({ title, body, ok, danger });
 export const promptBox = (title, body, value = '', ok = 'Save') => dialog({ title, body, ok, input: true, value });
+// Three-way choice: resolves true (ok), 'alt' or false (cancel).
+export const choiceBox = (title, body, { ok = 'OK', alt, cancel = 'Cancel', icon } = {}) => dialog({ title, body, ok, alt, cancel, icon });
 
 export function DialogHost() {
   const [d, setD] = useState(null);
@@ -64,6 +66,7 @@ export function DialogHost() {
   return html`<${Modal} title=${d.title} icon=${d.danger ? 'alert' : d.icon || 'question'} onClose=${() => done(d.input ? null : false)}
     color=${d.danger ? 'var(--tomato)' : null}
     foot=${html`<button class="btn" onClick=${() => done(d.input ? null : false)}>${d.cancel || 'Cancel'}</button>
+      ${d.alt ? html`<button class="btn" onClick=${() => done('alt')}>${d.alt}</button>` : null}
       <button class=${'btn ' + (d.danger ? 'primary' : 'sun')} onClick=${() => done(d.input ? val : true)}>${d.ok || 'OK'}</button>`}>
     ${d.body ? html`<p style="margin-bottom:12px">${d.body}</p>` : null}
     ${d.input ? html`<input value=${val} onInput=${e => setVal(e.target.value)}

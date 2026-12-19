@@ -18,6 +18,9 @@ replaces "record on Google Meet and keep score in our heads" with one place for:
 - **Standings, wallets and the shop**: season table and records; wallets that never
   reset; the standard shop plus one host special per episode; at most 2 purchases per
   person per episode.
+- **Sudden death**: if players are tied for first when the host ends the episode, the
+  host can run a buzz-off instead of a shared win. One question at a time, tied players
+  buzz in, a wrong answer locks you out, the first right answer gets +1 and the win.
 - **Rules**: the show's rules as a page, generated from the current settings.
 
 Games built in:
@@ -80,6 +83,9 @@ tests/                     static server, screenshot flows, Firebase emulator en
   - the security rules;
   - WebRTC between four browsers;
   - a Letter Clues round over data channels;
-  - the secret word, purchases, saving results and payouts;
+  - the secret word, purchases, a sudden-death buzz-off, saving results and payouts;
   - recording recovery.
+- `node tests/e2e-suddendeath.js` runs in demo mode, no Firebase needed: the tie choice,
+  the buzz-off with bots (wrong answer, lockout, right answer) and a bot-only show that
+  must end with one winner.
 - `node tests/flow.js script.json` runs scripted browser steps with screenshots.

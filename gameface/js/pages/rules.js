@@ -19,7 +19,8 @@ function sections(show) {
     ['winning', 'Points & winning', 'trophy', [
       'Each game hands out points its own way (below). The host can also add or take away points by hand.',
       'Most points at the end wins the episode.',
-      show.tiePolicy === 'split' ? `Ties share the win and split the payout, rounded down.` : 'Ties share the win and every tied winner gets the full payout.',
+      'Tied for first at the end? The host can call sudden death: they read a question, the tied players buzz in, a wrong answer locks you out of that question, and the first right answer gets +1 and the win. The shop is closed until it is over.',
+      show.tiePolicy === 'split' ? `Or the host can end it as a tie: tied winners share the win and split the payout, rounded down.` : 'Or the host can end it as a tie: tied winners share the win and each gets the full payout.',
       `The winner gets ${show.winnerPayout} ${C}${show.runnerUpPayout ? `, second place gets ${show.runnerUpPayout}` : ''}.`,
       'The standings rank by wins, then points, then secret words, and start over each season.'
     ]],

@@ -172,17 +172,46 @@ async function waitFor(page, fn, arg, ms = 15000) {
     const charges = await P.cal.page.evaluate(() => window.__gf.store.state.ledger.filter(l => l.kind === 'purchase').length);
     ok(charges === 1, 'the wallet is charged exactly once (' + charges + ')');
 
-    // End and save.
+    // A tie goes to sudden death: the host evens two scores, a tied player buzzes in over the
+    // live connection, types the answer, the host judges it right and the episode ends.
+    const sc0 = await P.ava.page.evaluate(() => window.__S().pub.scores);
+    const names = ['ben', 'cal', 'dee'];
+    const top = names.reduce((x, y) => ((sc0[uids[y]] || 0) > (sc0[uids[x]] || 0) ? y : x));
+    const rival = names.find(x => x !== top);
+    const bystander = names.find(x => x !== top && x !== rival);
+    const topScore = sc0[uids[top]] || 0;
+    await P.ava.page.evaluate(([u, v]) => window.__S().act({ type: 'setScore', uid: u, value: v }), [uids[rival], topScore]);
     await P.ava.page.click('.studio-bar button:has-text("End episode")');
-    await P.ava.page.click('.modal button:has-text("End it")');
+    ok(await waitFor(P.ava.page, () => /tie/i.test(document.querySelector('.modal')?.textContent || '')), 'ending on a tie offers sudden death');
+    await P.ava.page.click('.modal button:has-text("Sudden death")');
+    ok(await waitFor(P[rival].page, () => !!document.querySelector('.stage .sd-sign')), 'sudden death shows on the players\' stage');
+    await P.ava.page.fill('.sd-panel textarea', 'What is six times seven?');
+    await P.ava.page.fill('.sd-panel input', '42');
+    await P.ava.page.click('.sd-panel button:has-text("Open the buzzers")');
+    ok(await waitFor(P[rival].page, () => { const b = document.querySelector('.sd-panel .big-buzz'); return !!b && !b.disabled; }), 'the buzzer opens for a tied player');
+    ok(await P[bystander].page.evaluate(() => !document.querySelector('.sd-panel .big-buzz')), 'the player who is not tied gets no buzzer');
+    const leak = await P[rival].page.evaluate(() => JSON.stringify(window.__S().pub).includes('"42"'));
+    ok(!leak, 'players do not receive the answer');
+    await P[rival].page.click('.sd-panel .big-buzz');
+    ok(await waitFor(P.ava.page, () => /buzzed!/.test(document.querySelector('.sd-panel')?.textContent || '')), 'the host sees who buzzed');
+    await P[rival].page.fill('.sd-panel input', '42');
+    await P[rival].page.click('.sd-panel button:has-text("Show")');
+    ok(await waitFor(P.ava.page, () => /typed “42”/.test(document.querySelector('.sd-panel')?.textContent || '')), 'the typed answer reaches the host');
+    await P.ava.page.click('.sd-panel button:has-text("Correct")');
+    ok(await waitFor(P[bystander].page, () => window.__S().pub.phase === 'ended'), 'a right answer ends the episode for everyone');
+    const sc1 = await P[bystander].page.evaluate(() => window.__S().pub.scores);
+    ok(sc1[uids[rival]] === topScore + 1 && sc1[uids[top]] === topScore, 'the sudden-death winner gets +1: ' + JSON.stringify(sc1));
+    ok(await waitFor(P[top].page, () => /Won in sudden death/.test(document.querySelector('.stage')?.textContent || '')), 'the stage says it was won in sudden death');
+
+    // Save.
     await P.ava.page.click('button:has-text("Save results")', { timeout: 10000 });
     const savedOk = await waitFor(P.ava.page, () => !!document.querySelector('.modal .chip.mint') || [...document.querySelectorAll('.toast')].some(t => /Could not save/.test(t.textContent)), null, 20000);
     const hostSaid = await P.ava.page.evaluate(() => [...document.querySelectorAll('.modal .chip.mint, .toast')].map(t => t.textContent.trim()).join(' | '));
     ok(savedOk && /Saved to the show/.test(hostSaid), 'the host saves the results (' + hostSaid + ')');
     if (shots) await P.ava.page.screenshot({ path: shots + '/fb-host-saved.png' });
     ok(await waitFor(P.ben.page, id => window.__gf.store.state.episodes.some(e => e.id === id && e.status === 'done'), epId, 20000), 'saved results reach everyone');
-    const payout = await P.ben.page.evaluate(() => window.__gf.store.state.ledger.filter(l => l.kind === 'payout').length);
-    ok(payout >= 1, 'the winner gets paid');
+    const payouts = await P.ben.page.evaluate(id => window.__gf.store.state.ledger.filter(l => l.kind === 'payout' && l.episodeId === id).map(l => l.uid), epId);
+    ok(payouts.length === 1 && payouts[0] === uids[rival], 'only the sudden-death winner gets paid (' + payouts.length + ' payout)');
     if (shots) await P.ben.page.screenshot({ path: shots + '/fb-after.png', fullPage: true });
 
     // Each person's take stays in their browser and can be saved again from the episode page.

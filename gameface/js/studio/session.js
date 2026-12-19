@@ -246,7 +246,7 @@ export async function joinSession({ backend, ep, me, show, demo, opts = {} }) {
   const extrasI = setInterval(() => {
     if (!S.engine || !bc) return;
     const g = GAMES[S.pub?.game?.type];
-    const answer = g && g.answerFor ? g.answerFor(S.pub, S.engine.state.priv) : null;
+    const answer = S.pub?.tiebreak ? (S.engine.state.priv.tiebreak?.a || null) : g && g.answerFor ? g.answerFor(S.pub, S.engine.state.priv) : null;
     const extras = { answer };
     if (JSON.stringify(extras) !== JSON.stringify(S.extras)) { S.extras = extras; changed(); }
     bc.postMessage({ type: 'extras', extras });

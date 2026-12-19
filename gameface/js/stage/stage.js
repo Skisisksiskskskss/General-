@@ -41,8 +41,9 @@ export function StageView({ pub, members, extras = {}, embed, sound = false, sho
       <div class="center-card" style="top:380px"><div class="big-card sun">Waiting for the studio…</div></div></div></div>`;
 
   const game = GAMES[pub.game?.type] || GAMES.freestyle;
-  const lay = (pub.phase === 'live' && game.stage) ? (game.stage(pub, extras, map) || {}) : {};
   const live = pub.phase === 'live';
+  const tb = live ? pub.tiebreak : null;
+  const lay = tb ? suddenDeath(tb, extras, map) : (live && game.stage) ? (game.stage(pub, extras, map) || {}) : {};
   const ended = pub.phase === 'ended';
   const winners = ended ? winnersFrom(pub) : [];
   const seats = [pub.hostUid, ...(pub.players || [])];
@@ -61,13 +62,14 @@ export function StageView({ pub, members, extras = {}, embed, sound = false, sho
         <div class="big-card" style="font-size:72px;max-width:1400px">${pub.title || GAME_NAMES[pub.game?.type]}</div>
         <div class="big-card sky" style="font-size:36px">Starting soon</div></div>` : null}
 
-      ${live && !pub.card && !pub.overlay ? html`<div class="center-card" style="top:200px">${lay.center || null}</div>` : null}
+      ${live && !pub.card && !pub.overlay ? html`<div class="center-card" style=${'top:' + (lay.top || 200) + 'px'}>${lay.center || null}</div>` : null}
       ${live && pub.card ? html`<div class="center-card" style="top:220px" key=${pub.card.id}><div class=${'big-card ' + (pub.card.color || 'sun')} style="font-size:76px;max-width:1400px;animation:pop .45s var(--bounce)">${pub.card.text}</div></div>` : null}
       ${pub.picker ? html`<${Picker} p=${pub.picker} map=${map}/>` : null}
       ${pub.overlay === 'scores' ? html`<${ScoreOverlay} pub=${pub} map=${map}/>` : null}
       ${ended ? html`<div class="center-card" style="top:128px;gap:14px">
         <div class="big-card sun" style="font-size:84px;transform:rotate(-2deg)">${winners.length > 1 ? 'IT’S A TIE!' : 'WINNER!'}</div>
         <div class="big-card" style="font-size:64px">${winners.map(u => map[u]?.name).join(' & ')}</div>
+        ${pub.tiebreak?.stage === 'done' ? html`<div class="big-card" style="font-size:34px;background:var(--tomato);color:#fff">Won in sudden death</div>` : null}
         ${pub.secret?.word && pub.secret.state !== 'found' ? html`<div class="big-card" style="font-size:34px;background:var(--grape);color:#fff">The secret word was “${pub.secret.word}”</div>` : null}</div>` : null}
 
       ${live && lay.badge ? lay.badge : null}
@@ -86,7 +88,8 @@ export function StageView({ pub, members, extras = {}, embed, sound = false, sho
           const m = map[u];
           const isHost = u === pub.hostUid;
           const lit = (lay.lit || []).includes(u) || winners.includes(u) || recentPts.some(p => p.uid === u && p.n > 0);
-          return html`<div class=${'pod-slot' + (isHost ? ' host' : '') + (lit ? ' lit' : '')} key=${u}>
+          const dim = tb && !isHost && !tb.uids.includes(u);
+          return html`<div class=${'pod-slot' + (isHost ? ' host' : '') + (lit ? ' lit' : '') + (dim ? ' dim' : '')} key=${u}>
             ${!isHost && lay.over?.[u] ? lay.over[u] : null}
             ${fx.points.filter(p => p.uid === u).map(p => html`<div class=${'float-pts' + (p.n < 0 ? ' neg' : '')} key=${p.id} style="left:50%;margin-left:-60px;bottom:420px">${p.n > 0 ? '+' + p.n : p.n}</div>`)}
             <${Avatar} cfg=${m?.avatar} uid=${u} size=${isHost ? 210 : 230} title=${m?.name}/>
@@ -107,6 +110,24 @@ export function StageView({ pub, members, extras = {}, embed, sound = false, sho
       ${showCue ? html`<div class="cue">${showCue}</div>` : null}
     </div>
   </div>`;
+}
+
+// Stage layout while the tied players buzz for the win.
+function suddenDeath(tb, extras, map) {
+  const over = {}, roles = {};
+  for (const u of tb.uids) roles[u] = tb.out.includes(u) ? 'LOCKED OUT' : 'TIED';
+  if (tb.buzz) {
+    roles[tb.buzz] = 'ANSWERING';
+    over[tb.buzz] = html`<div class="over-head">${tb.typed ? html`<div class="bubble">${tb.typed}</div>` : null}<div class="buzz-light" style="position:relative;top:0"></div></div>`;
+  }
+  const center = html`<div class="sd-sign">SUDDEN DEATH</div>
+    ${tb.q ? html`<div class="big-card sky" style="max-width:900px;font-size:44px" key=${'q' + tb.round}>${tb.q}</div>`
+      : html`<div class="big-card" style="font-size:52px">${tb.uids.map(u => map[u]?.name || '?').join('  vs  ')}</div>`}
+    ${tb.stage === 'open' ? html`<div class="big-card" style="font-size:34px;background:var(--tomato);color:#fff">BUZZERS OPEN</div>` : null}
+    ${tb.stage === 'missed' ? html`<div class="big-card" style="font-size:34px">Nobody got it! Next question…</div>` : null}
+    ${tb.stage === 'ready' ? html`<div class="big-card sun" style="font-size:34px">First right answer wins it all</div>` : null}`;
+  const corner = extras?.answer && tb.q ? html`<div class="viewers"><small>VIEWERS ONLY · THE ANSWER IS</small><b>${extras.answer}</b></div>` : null;
+  return { over, roles, center, corner, top: 150, chip: tb.round ? `SUDDEN DEATH · Q${tb.round}` : 'SUDDEN DEATH', lit: tb.buzz ? [tb.buzz] : [] };
 }
 
 function winnersFrom(pub) {

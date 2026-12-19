@@ -3,7 +3,7 @@
 import { html, useState, useEffect, useRef, useMemo } from '../lib/html.js';
 import { store, useStore, meOf } from '../store.js';
 import { Icon, Coin } from '../ui/icons.js';
-import { Face, Toggle, Tabs, toast, confirmBox, Notice, Money, Modal, Field } from '../ui/kit.js';
+import { Face, Toggle, Tabs, toast, confirmBox, choiceBox, Notice, Money, Modal, Field } from '../ui/kit.js';
 import { Avatar, EMOTES } from '../avatar/anim.js';
 import { href, go } from '../router.js';
 import { GAMES } from '../games/index.js';
@@ -18,6 +18,7 @@ import { speechSupported } from './listener.js';
 import { byUid } from '../pages/common.js';
 import { fmtClock, downloadBlob, pick, shuffle } from '../lib/util.js';
 import { startBots, botVoiceOn, setBotVoice } from '../demo/bots.js';
+import { TRIVIA } from '../games/packs.js';
 
 export function StudioPage({ id }) {
   const s = useStore();
@@ -151,6 +152,18 @@ function Room({ S: S0, ep, onLeft }) {
     onLeft();
     go('ep', ep.id);
   }
+  async function endEpisode() {
+    const tied = winnersOf({ playerUids: pub.players, scores: pub.scores });
+    if (tied.length > 1 && !pub.tiebreak) {
+      const split = withDefaults(s.show).tiePolicy === 'split';
+      const r = await choiceBox('It’s a tie!', `${tied.map(u => map[u]?.name || '?').join(' and ')} are tied on ${pub.scores?.[tied[0]] ?? 0}. Settle it with a sudden-death buzz-off, or end it as a tie (${split ? 'tied winners split the payout' : 'every tied winner gets the full payout'}).`,
+        { ok: 'End as a tie', alt: 'Sudden death', cancel: 'Keep playing', icon: 'bolt' });
+      if (r === 'alt') S.act({ type: 'tiebreak', op: 'start' });
+      else if (r === true) S.act({ type: 'end' });
+      return;
+    }
+    if (await confirmBox('End the episode?', 'Scores lock in and the winner is announced on stage.', 'End it')) S.act({ type: 'end' });
+  }
   function popStage() {
     const w = window.open(href('stage', ep.id), 'gf-stage-' + ep.id, 'width=1280,height=760');
     if (!w) { setBigStage(true); toast('Pop-ups are blocked, so the stage opened here instead.', 'info'); }
@@ -166,7 +179,7 @@ function Room({ S: S0, ep, onLeft }) {
       ${pub.rec?.on && pub.phase !== 'ended' ? html`<span class="rec"><span class="dot"></span>${S.recording ? `REC ${fmtClock(S.recording.seconds * 1000)}` : S.demo ? 'REC (demo)' : 'REC'}</span>` : null}
       <span class="grow"></span>
       ${host && pub.phase === 'lobby' ? html`<button class="btn primary" onClick=${() => { S.act({ type: 'start' }); S.act({ type: 'rec', on: true }); }}><${Icon} name="play"/>Start episode</button>` : null}
-      ${host && pub.phase === 'live' ? html`<button class="btn" onClick=${async () => { if (await confirmBox('End the episode?', 'Scores lock in and the winner is announced on stage.', 'End it')) S.act({ type: 'end' }); }}><${Icon} name="stop"/>End episode</button>` : null}
+      ${host && pub.phase === 'live' ? html`<button class="btn" onClick=${endEpisode}><${Icon} name="stop"/>End episode</button>` : null}
       <button class=${'btn sm' + (S.muted ? ' primary' : '')} onClick=${() => S.setMuted(!S.muted)} title="Mute (M)" disabled=${!S.stream}><${Icon} name=${S.muted ? 'micOff' : 'mic'}/>${S.muted ? 'Muted' : 'Mic'}</button>
       <button class="btn sm" onClick=${() => setBigStage(true)}><${Icon} name="monitor"/>Big stage</button>
       ${!capabilities().framed ? html`<button class="btn sm" onClick=${popStage} title="Open the stage in its own window to capture it"><${Icon} name="external"/>Stage window</button>` : null}
@@ -205,7 +218,8 @@ function Room({ S: S0, ep, onLeft }) {
           ${pub.phase === 'lobby' && host ? html`<div style="position:absolute;inset:auto 0 18px 0;display:flex;justify-content:center"><button class="btn xl primary" onClick=${() => { S.act({ type: 'start' }); S.act({ type: 'rec', on: true }); }}><${Icon} name="play" size=${30}/>Start episode</button></div>` : null}
         </div>
         <div class="card pad">
-          ${host ? html`<${game.HostPanel} pub=${pub} priv=${S.engine.state.priv} act=${a => S.act({ type: 'game', ...a })} map=${map} config=${ep.game?.config || {}}/>`
+          ${pub.tiebreak && pub.phase === 'live' ? html`<${SuddenDeath} S=${S} pub=${pub} map=${map} host=${host} me=${me} watching=${autopilot && role === 'host'}/>`
+            : host ? html`<${game.HostPanel} pub=${pub} priv=${S.engine.state.priv} act=${a => S.act({ type: 'game', ...a })} map=${map} config=${ep.game?.config || {}}/>`
             : role === 'player' || (S.demo && pub.players.includes(me.uid))
               ? html`<${game.PlayerPanel} pub=${pub} card=${S.card} send=${x => S.game(x)} me=${me.uid} map=${map}/>`
               : html`<p class="muted">${autopilot && role === 'host' ? 'A bot is hosting this one. Sit back and watch the stage.' : "You're listening in. Watch the stage above."}</p>`}
@@ -226,6 +240,66 @@ function Room({ S: S0, ep, onLeft }) {
       <button class="btn sm" style="position:fixed;top:12px;right:12px;z-index:80" onClick=${() => setBigStage(false)}><${Icon} name="x"/>Close stage</button>
     </div>` : null}
     ${pub.phase === 'ended' ? html`<${WrapUp} S=${S} ep=${ep} pub=${pub} map=${map} host=${host} onLeft=${onLeft}/>` : null}
+  </div>`;
+}
+
+// ---------- sudden death (tiebreaker) ----------
+function SuddenDeath({ S, pub, map, host, me, watching }) {
+  const tb = pub.tiebreak;
+  const [q, setQ] = useState('');
+  const [a, setA] = useState('');
+  const [typed, setTyped] = useState('');
+  const [edit, setEdit] = useState(false);
+  const name = u => map[u]?.name || '?';
+  const mine = tb.uids.includes(me.uid) && !host;
+  const canBuzz = mine && tb.stage === 'open' && !tb.out.includes(me.uid);
+  useEffect(() => {
+    if (!mine) return;
+    const k = e => { if (e.code === 'Space' && !e.target.closest('input,textarea,select,button') && canBuzz) { e.preventDefault(); S.send({ type: 'tbuzz' }); } };
+    window.addEventListener('keydown', k);
+    return () => window.removeEventListener('keydown', k);
+  }, [canBuzz, mine]);
+  const answer = host ? S.engine?.state?.priv?.tiebreak?.a : '';
+  const randomQ = () => { const used = new Set((S.engine?.state?.priv?.game?.questions || []).map(x => x.q)); const [qq, aa] = pick(TRIVIA.filter(([x]) => !used.has(x) && x !== tb.q && x !== q)) || pick(TRIVIA); setQ(qq); setA(aa); };
+  const ask = () => { S.act({ type: 'tiebreak', op: 'ask', q, a }); setQ(''); setA(''); setEdit(false); };
+  const asking = host && !watching && (tb.stage === 'ready' || tb.stage === 'missed' || edit);
+  const head = html`<div class="spread">
+    <div class="row"><span class="chip" style="background:var(--tomato);color:#fff"><${Icon} name="bolt"/>SUDDEN DEATH</span>
+      <b>${tb.uids.map(name).join(' vs ')}</b>${tb.round ? html`<span class="chip">Question ${tb.round}</span>` : null}</div>
+    ${host && !watching ? html`<button class="btn sm ghost" onClick=${async () => { if (await confirmBox('Stop sudden death?', 'Back to the game. You can still end it as a tie.', 'Stop it')) S.act({ type: 'tiebreak', op: 'cancel' }); }}>Cancel</button>` : null}
+  </div>`;
+
+  if (host && !watching) return html`<div class="stack sd-panel">
+    ${head}
+    ${asking ? html`<div class="stack tight">
+      <p class="small muted" style="margin:0">Read a question out loud and open the buzzers. The first of them to buzz answers and you judge it. A wrong answer locks them out of that question; the first right answer gets +1 and wins the episode.</p>
+      <label class="field"><span>Question</span><textarea rows="2" value=${q} onInput=${e => setQ(e.target.value)} placeholder="Ask anything: trivia, a riddle, “name 3…”"></textarea></label>
+      <label class="field"><span>Answer (optional: you see it, and the stage shows it to viewers only)</span><input value=${a} onInput=${e => setA(e.target.value)}/></label>
+      <div class="row"><button class="btn" onClick=${randomQ}><${Icon} name="dice"/>Random question</button>
+        <button class="btn primary" disabled=${!q.trim()} onClick=${ask}><${Icon} name="play"/>Open the buzzers</button>
+        ${edit ? html`<button class="btn ghost" onClick=${() => setEdit(false)}>Back</button>` : null}</div>
+      ${tb.stage === 'missed' ? html`<${Notice} kind="warn" icon="x">Nobody got it. Ask another one.</${Notice}>` : null}
+    </div>` : null}
+    ${!asking && tb.q ? html`<div class="qcard">${tb.q}${answer ? html`<div style="margin-top:8px;font:800 16px var(--body)">Answer: <span class="chip sun tiny">${answer}</span></div>` : null}</div>` : null}
+    ${!asking && tb.stage === 'open' ? html`<div class="spread"><span class="chip sky">Buzzers open</span>
+      <span class="row tight">${tb.uids.map(u => html`<span class="who" key=${u}><${Face} m=${map[u]} size=${28}/>${name(u)}${tb.out.includes(u) ? html`<span class="chip tiny">locked out</span>` : null}</span>`)}</span>
+      <button class="btn sm" onClick=${() => setEdit(true)}>New question</button></div>` : null}
+    ${!asking && tb.stage === 'answer' ? html`<div class="card flat pad stack tight" style="background:var(--sky-pale);color:var(--line)">
+      <b>${name(tb.buzz)} buzzed!${tb.typed ? html` They typed “${tb.typed}”.` : ''}</b>
+      <div class="row"><button class="btn mint lg" onClick=${() => S.act({ type: 'tiebreak', op: 'judge', ok: true })}><${Icon} name="check"/>Correct, they win!</button>
+        <button class="btn primary lg" onClick=${() => S.act({ type: 'tiebreak', op: 'judge', ok: false })}><${Icon} name="x"/>Wrong</button></div></div>` : null}
+  </div>`;
+
+  return html`<div class="stack sd-panel" style="align-items:center;text-align:center">
+    ${head}
+    ${tb.q ? html`<div class="qcard" style="width:100%">${tb.q}</div>` : html`<p class="muted">${watching ? 'The host is picking a question…' : 'Waiting for the host’s question…'}</p>`}
+    ${mine ? html`<button class=${'big-buzz' + (tb.buzz === me.uid ? ' down' : '')} disabled=${!canBuzz} onClick=${() => S.send({ type: 'tbuzz' })}>
+        ${tb.out.includes(me.uid) ? 'LOCKED' : tb.buzz === me.uid ? 'YOU!' : 'BUZZ'}</button>
+      <span class="small muted">${canBuzz ? 'Space bar works too' : tb.stage === 'ready' ? 'Buzzers open when the host has read the question' : ''}</span>` : html`<p class="muted" style="margin:0">${tb.uids.map(name).join(' and ')} are buzzing for the win.</p>`}
+    ${mine && tb.stage === 'answer' && tb.buzz === me.uid ? html`<div class="row" style="width:100%"><input value=${typed} onInput=${e => setTyped(e.target.value)} placeholder="Say it, or type it for the stage"
+      onKeyDown=${e => { if (e.key === 'Enter') { S.send({ type: 'tanswer', text: typed }); setTyped(''); } }} style="flex:1"/>
+      <button class="btn sun" onClick=${() => { S.send({ type: 'tanswer', text: typed }); setTyped(''); }}>Show</button></div>` : null}
+    ${tb.stage === 'answer' && tb.buzz !== me.uid ? html`<p><b>${name(tb.buzz)}</b> is answering…${tb.typed ? html` “${tb.typed}”` : ''}</p>` : null}
   </div>`;
 }
 

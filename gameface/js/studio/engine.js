@@ -104,13 +104,9 @@ export function createEngine({ backend, ep, priv, show: showIn, onState, demo })
         break;
       case 'end':
         if (st.pub.phase !== 'live') return;
-        st.pub.phase = 'ended';
-        st.pub.endedAt = Date.now();
-        if (st.pub.secret.state === 'hidden' && secretWord) st.pub.secret = { state: 'revealed', word: secretWord };
-        log(st, { kind: 'end', text: 'Episode ended' });
-        fx(st, { kind: 'confetti', sfx: 'fanfare' });
-        fx(st, { kind: 'winners', uids: winnersOf({ playerUids: st.pub.players, scores: st.pub.scores }) });
+        endEpisode(st);
         break;
+      case 'tiebreak': if (!tiebreak(st, a)) return; break;
       case 'award': award(st, a.uid, a.n, a.text || (a.n > 0 ? 'Point from the host' : 'Point taken by the host'), a.n > 0 ? 'point' : 'minus'); break;
       case 'setScore': st.pub.scores[a.uid] = a.value; log(st, { kind: 'note', uid: a.uid, text: `Score set to ${a.value}` }); break;
       case 'fx': fx(st, a.fx); break;
@@ -152,6 +148,7 @@ export function createEngine({ backend, ep, priv, show: showIn, onState, demo })
         break;
       }
       case 'game': {
+        if (st.pub.tiebreak) return;           // paused during sudden death
         const next = game.host(st, a, ctx);
         if (!next) return;
         st = next;
@@ -160,6 +157,66 @@ export function createEngine({ backend, ep, priv, show: showIn, onState, demo })
       default: return;
     }
     commit(st);
+  }
+
+  function endEpisode(st) {
+    st.pub.phase = 'ended';
+    st.pub.endedAt = Date.now();
+    st.pub.timer = null;
+    if (st.pub.tiebreak && st.pub.tiebreak.stage !== 'done') st.pub.tiebreak = null;
+    if (st.pub.secret.state === 'hidden' && secretWord) st.pub.secret = { state: 'revealed', word: secretWord };
+    log(st, { kind: 'end', text: 'Episode ended' });
+    fx(st, { kind: 'confetti', sfx: 'fanfare' });
+    fx(st, { kind: 'winners', uids: winnersOf({ playerUids: st.pub.players, scores: st.pub.scores }) });
+    return st;
+  }
+
+  // Sudden death: the players tied for first buzz in on one question at a time; the first
+  // right answer gets +1 and ends the episode. The answer stays in priv (host and stage only).
+  function tiebreak(st, a) {
+    const tb = st.pub.tiebreak;
+    switch (a.op) {
+      case 'start': {
+        if (st.pub.phase !== 'live' || tb) return false;
+        const uids = winnersOf({ playerUids: st.pub.players, scores: st.pub.scores });
+        if (uids.length < 2) return false;
+        st.pub.tiebreak = { id: newId(6), uids, stage: 'ready', round: 0, q: '', buzz: null, out: [], typed: '' };
+        st.priv.tiebreak = { a: '' };
+        st.pub.card = null; st.pub.overlay = null; st.pub.timer = null;
+        log(st, { kind: 'note', text: 'Sudden death tiebreaker' });
+        fx(st, { kind: 'banner', text: 'SUDDEN DEATH!', sfx: 'drumroll' });
+        return true;
+      }
+      case 'ask': {
+        const q = String(a.q || '').trim().slice(0, 220);
+        if (!tb || tb.stage === 'done' || !q) return false;
+        st.pub.tiebreak = { ...tb, stage: 'open', round: tb.round + 1, q, buzz: null, out: [], typed: '' };
+        st.priv.tiebreak = { a: String(a.a || '').trim().slice(0, 80) };
+        log(st, { kind: 'note', text: `Sudden death question: ${q}` });
+        fx(st, { kind: 'none', sfx: 'whoosh' });
+        return true;
+      }
+      case 'judge': {
+        if (!tb || tb.stage !== 'answer' || !tb.buzz) return false;
+        if (a.ok) {
+          const w = tb.buzz;
+          st.pub.tiebreak = { ...tb, stage: 'done', winner: w };
+          award(st, w, 1, 'Won sudden death');
+          return !!endEpisode(st);
+        }
+        const out = [...tb.out, tb.buzz];
+        const left = tb.uids.filter(u => !out.includes(u));
+        st.pub.tiebreak = { ...tb, buzz: null, typed: '', out: left.length ? out : tb.uids, stage: left.length ? 'open' : 'missed' };
+        fx(st, { kind: 'none', sfx: 'buzz' });
+        if (!left.length) fx(st, { kind: 'banner', text: 'NOBODY! NEXT QUESTION' });
+        return true;
+      }
+      case 'cancel':
+        if (!tb || tb.stage === 'done') return false;
+        st.pub.tiebreak = null;
+        return true;
+      default: return false;
+    }
   }
 
   // Shop items: charge the wallet, then apply the effect.
@@ -237,6 +294,7 @@ export function createEngine({ backend, ep, priv, show: showIn, onState, demo })
       }
       case 'buy': {
         if (st.pub.phase !== 'live') return;
+        if (st.pub.tiebreak) { fx(st, { kind: 'toast', to: inp.from, text: 'The shop is closed during sudden death' }); break; }
         const item = (itemsFor(show, ep).find(i => i.id === inp.item));
         if (!item) return;
         const used = st.pub.buys[inp.from] || 0;
@@ -249,9 +307,24 @@ export function createEngine({ backend, ep, priv, show: showIn, onState, demo })
         break;
       }
       case 'game': {
+        if (st.pub.tiebreak) return;           // the game is paused during sudden death
         const next = game.input(st, inp, ctx);
         if (!next) return;
         st = next;
+        break;
+      }
+      case 'tbuzz': {
+        const tb = st.pub.tiebreak;
+        if (st.pub.phase !== 'live' || !tb || tb.stage !== 'open' || !tb.uids.includes(inp.from) || tb.out.includes(inp.from)) return;
+        st.pub.tiebreak = { ...tb, stage: 'answer', buzz: inp.from, typed: '' };
+        log(st, { kind: 'note', uid: inp.from, text: 'Buzzed in sudden death' });
+        fx(st, { kind: 'buzz', uid: inp.from, sfx: 'buzzer' });
+        break;
+      }
+      case 'tanswer': {
+        const tb = st.pub.tiebreak;
+        if (!tb || tb.stage !== 'answer' || tb.buzz !== inp.from) return;
+        st.pub.tiebreak = { ...tb, typed: String(inp.text || '').trim().slice(0, 60) };
         break;
       }
       default: return;
@@ -261,7 +334,7 @@ export function createEngine({ backend, ep, priv, show: showIn, onState, demo })
 
   const offInput = live.onInput(inp => playerInput(inp));
   const tickI = setInterval(() => {
-    if (game.tick) {
+    if (game.tick && !state.pub.tiebreak) {
       const st = clone(state);
       const next = game.tick(st, Date.now(), ctx);
       if (next) commit(next);
