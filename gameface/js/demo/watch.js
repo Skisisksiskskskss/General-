@@ -68,13 +68,16 @@ export function WatchPage({ type: wanted }) {
   useEffect(() => () => { if (run) run.S.leave(); }, [run]);
 
   function unlockAudio() { try { audioCtx(); window.speechSynthesis && window.speechSynthesis.resume(); } catch { /* ignore */ } playSfx('pop', true); }
+  // On phones the start button sits under the stage, so bring the stage back into view.
+  const showStage = () => setTimeout(() => box.current && box.current.scrollIntoView({ behavior: 'smooth', block: 'nearest' }), 80);
   function start() {
     if (!run) return;
     unlockAudio();
     run.S.bots = startBots(run.S, { allSeats: true, members: s.members, ledger: () => store.state.ledger, show: s.show });
     setStarted(true);
+    showStage();
   }
-  function another(type) { unlockAudio(); prepare(type, true); }
+  function another(type) { unlockAudio(); prepare(type, true); showStage(); }
   function full() {
     const el = box.current;
     if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
